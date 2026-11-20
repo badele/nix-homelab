@@ -10,9 +10,11 @@ let
   sharedDomainsCatalog = args.sharedDomainsCatalog or { };
   sharedHostsCatalog = args.sharedHostsCatalog or { };
   sharedIntegrationsCatalog = args.sharedIntegrationsCatalog or { };
+  sharedMenusCatalog = args.sharedMenusCatalog or { };
   isSharedDomainsCatalogEval = args.isSharedDomainsCatalogEval or false;
   isSharedHostsCatalogEval = args.isSharedHostsCatalogEval or false;
   isSharedIntegrationsCatalogEval = args.isSharedIntegrationsCatalogEval or false;
+  isSharedMenusCatalogEval = args.isSharedMenusCatalogEval or false;
   helpers = import ./helpers.nix { inherit lib; };
   inherit (helpers)
     mkFeatureOptions
@@ -226,6 +228,64 @@ let
         type = nullOr attrs;
         default = null;
         description = "Grafana provisioning configuration published by this service.";
+      };
+    };
+
+  menuEntryOptions =
+    with lib;
+    with types;
+    {
+      service = mkOption {
+        type = str;
+        description = "Feature name publishing this menu entry.";
+      };
+
+      host = mkOption {
+        type = str;
+        description = "Host name publishing this entry.";
+      };
+
+      registerScope = mkOption {
+        type = listOf str;
+        default = [ ];
+        description = "Scopes controlling which dashboards can collect this entry.";
+      };
+
+      enabled = mkOption {
+        type = bool;
+        default = true;
+      };
+
+      displayName = mkOption {
+        type = str;
+        description = "Human-readable service name.";
+      };
+
+      category = mkOption {
+        type = str;
+        description = "Dashboard category grouping.";
+      };
+
+      icon = mkOption {
+        type = str;
+        description = "Homepage icon identifier.";
+      };
+
+      href = mkOption {
+        type = str;
+        description = "URL the dashboard widget links to.";
+      };
+
+      description = mkOption {
+        type = str;
+        default = "";
+        description = "Short description shown in the dashboard widget.";
+      };
+
+      siteMonitor = mkOption {
+        type = nullOr str;
+        default = null;
+        description = "Internal URL used for the status dot probe.";
       };
     };
 
@@ -565,10 +625,10 @@ let
       domain = featureCfg.serviceDomain;
       service = featureName;
       host = config.networking.hostName;
-      registerScope = featureCfg.registerScope or [ ];
+      registerScope = featureCfg.publish.dns or [ ];
       enabled = true;
       targetAddress =
-        if (featureCfg.registerScope or [ ]) == [ ] then
+        if (featureCfg.publish.dns or [ ]) == [ ] then
           null
         else if (featureCfg.dnsTargetAddress or null) != null then
           featureCfg.dnsTargetAddress
@@ -579,6 +639,27 @@ let
           if length resolvedAddresses == 1 then head resolvedAddresses else config.homelab.host.address;
     }
   ) (filterAttrs (_: featureCfg: featureCfg ? serviceDomain) enabledFeatureAttrs);
+
+  featureMenuEntries = mapAttrs' (
+    featureName: featureCfg:
+    nameValuePair featureName {
+      service = featureName;
+      host = config.networking.hostName;
+      registerScope = featureCfg.publish.menu or [ ];
+      enabled = true;
+      displayName = featureCfg.appInfos.displayName or featureName;
+      category = featureCfg.appInfos.category or "Services";
+      icon = featureCfg.homepage.icon or featureCfg.appInfos.icon or featureName;
+      href = featureCfg.homepage.href or featureCfg.appInfos.serviceURL or "";
+      description = featureCfg.homepage.description or featureCfg.appInfos.description or "";
+      siteMonitor = featureCfg.appInfos.serviceURL or featureCfg.homepage.siteMonitor or null;
+    }
+  ) (filterAttrs (
+    _: featureCfg:
+    featureCfg ? serviceDomain
+    && (featureCfg.publish.menu or [ ]) != [ ]
+    && (featureCfg.homepage or null) != null
+  ) enabledFeatureAttrs);
 
   hostVlanDomainEntries = listToAttrs (
     flatten (
@@ -616,7 +697,7 @@ let
         hasRestrictedSources = (featureCfg.allow or { }) != { };
         requiresExplicitDnsTarget =
           listenInterfaces != [ ]
-          && (featureCfg.registerScope or [ ]) != [ ]
+          && (featureCfg.publish.dns or [ ]) != [ ]
           && (featureCfg.dnsTargetAddress or null == null)
           && length resolvedAddresses != 1;
         requiresExplicitListenInterfaces =
@@ -764,6 +845,22 @@ in
       '';
     };
 
+    homelab.menus.localEntries = mkOption {
+      type = attrsOf (submodule [ { options = menuEntryOptions; } ]);
+      default = { };
+      description = ''
+        Dashboard menu entries published by the current machine, keyed by service name.
+      '';
+    };
+
+    homelab.menus.sharedEntries = mkOption {
+      type = attrsOf (attrsOf (submodule [ { options = menuEntryOptions; } ]));
+      default = { };
+      description = ''
+        Dashboard menu entries shared across machines, keyed by machine then service name.
+      '';
+    };
+
     # homelab.features is an open attribute set
     # Individual feature modules define their own options under homelab.features.<name>
     # They should use the mkFeatureOptions helper to ensure common options are defined
@@ -836,7 +933,9 @@ in
       vector.appId = 240;
       netbird.appId = 250; # Use port range
       netdata.appId = 400;
-      #      next_free_.appId = 410;
+      ollama.appId = 410;
+      open-webui.appId = 420;
+      #      next_free_.appId = 430;
     };
 
     # Compute the serviceAddressRegistry based on the portRegistry and VLAN IDs
@@ -870,6 +969,8 @@ in
     homelab.domains.sharedEntries = if isSharedDomainsCatalogEval then { } else sharedDomainsCatalog;
     homelab.integrations.sharedServices =
       if isSharedIntegrationsCatalogEval then { } else sharedIntegrationsCatalog;
+    homelab.menus.localEntries = featureMenuEntries;
+    homelab.menus.sharedEntries = if isSharedMenusCatalogEval then { } else sharedMenusCatalog;
 
     # Export the helper functions so feature modules can use them
     _module.args.mkFeatureOptions = mkFeatureOptions;

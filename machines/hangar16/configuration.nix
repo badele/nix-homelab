@@ -3,21 +3,17 @@
   lib,
   pkgs,
   self,
+  allocateIPForService,
   ...
 }:
+# Network configuration is in ./networking.nix
 
 # The Host configuration use the tag
 # See the machines/flake-module.nix for the tag definition and usage
 # in the clan-core module
 
 let
-  # first time ssh
-  serverSuffixIPv4 = "16";
-  lanAddress = "192.168.254.${serverSuffixIPv4}";
-  managementAddress = "192.168.240.${serverSuffixIPv4}";
-  infraAddress = "192.168.244.${serverSuffixIPv4}";
-  dmzAddress = "192.168.32.${serverSuffixIPv4}";
-  iotAddress = "192.168.40.${serverSuffixIPv4}";
+  suffix = "16";
   internetMachine = self.clan.inventory.instances.internet.roles.default.machines.hangar16;
   # Clan inventory may expose machine settings directly or through imported fragments.
   targetHost =
@@ -27,6 +23,8 @@ let
       (builtins.head (builtins.head internetMachine.settings.imports).imports).host;
 in
 {
+  imports = [ ./networking.nix ];
+
   programs.zsh.enable = true;
 
   # Make userconf options available to all Home Manager users on this host.
@@ -39,37 +37,17 @@ in
     host = {
       hostname = "hangar16";
       description = "Virtualization server for the homelab";
-      interface = config.homelab.vlans.lan.name;
-      address = lanAddress;
+      interface = "trunk";
+      address = "192.168.244.${suffix}";
       gateway = "192.168.254.254";
       addresses = {
-        lan = {
-          interface = "br-lan";
-          address = lanAddress;
-          prefixLength = 24;
-        };
-        mgmt = {
-          interface = "br-mgmt";
-          address = managementAddress;
-          prefixLength = 24;
-        };
-        infra = {
-          interface = "br-infra";
-          address = infraAddress;
-          prefixLength = 24;
-        };
-        dmz = {
-          interface = "br-dmz";
-          address = dmzAddress;
-          prefixLength = 24;
-        };
-        iot = {
-          interface = "br-iot";
-          address = iotAddress;
-          prefixLength = 24;
-        };
+        lan  = { interface = "br-lan";   address = "192.168.254.${suffix}"; prefixLength = 24; };
+        mgmt = { interface = "br-mgmt";  address = "192.168.240.${suffix}"; prefixLength = 24; };
+        infra = { interface = "br-infra"; address = "192.168.244.${suffix}"; prefixLength = 24; };
+        dmz  = { interface = "br-dmz";   address = "192.168.32.${suffix}";  prefixLength = 24; };
+        iot  = { interface = "br-iot";   address = "192.168.40.${suffix}";  prefixLength = 24; };
       };
-      defaultAddressRef = "lan";
+      defaultAddressRef = "infra";
       managementAddressRef = "mgmt";
 
       nproc = 20;
@@ -102,24 +80,28 @@ in
       homepage-dashboard.listenInterfaces = lib.mkForce [ "br-infra" ];
       homepage-dashboard.serviceDomain = "labrique-v2.${config.homelab.domain}";
       homepage-dashboard.registerScope = [ "private" ];
+      homepage-dashboard.dnsTargetAddress = allocateIPForService "infra" "homepage-dashboard";
 
       gatus.enable = true;
       gatus.openFirewall = true;
       gatus.listenInterfaces = lib.mkForce [ "br-infra" ];
       gatus.serviceDomain = "signalisations-v2.${config.homelab.domain}";
       gatus.registerScope = [ "private" ];
+      gatus.dnsTargetAddress = allocateIPForService "infra" "gatus";
 
       grafana.enable = true;
       grafana.openFirewall = true;
       grafana.listenInterfaces = lib.mkForce [ "br-infra" ];
       grafana.serviceDomain = "lampiotes-v2.${config.homelab.domain}";
       grafana.registerScope = [ "private" ];
+      grafana.dnsTargetAddress = allocateIPForService "infra" "grafana";
 
       victoriametrics.enable = true;
       victoriametrics.openFirewall = true;
       victoriametrics.listenInterfaces = lib.mkForce [ "br-infra" ];
       victoriametrics.serviceDomain = "sondes-v2.${config.homelab.domain}";
       victoriametrics.registerScope = [ "private" ];
+      victoriametrics.dnsTargetAddress = allocateIPForService "infra" "victoriametrics";
 
       # proxmox = {
       #   enable = true;
@@ -143,134 +125,6 @@ in
       # };
     };
 
-  };
-
-  # Use blocky local DNS server for resolving local homelab services and domains.
-  services.resolved = {
-    enable = true;
-    settings.Resolve = {
-      DNS = [ config.homelab.nameServer ];
-      Domains = [ config.homelab.domain ];
-      LLMNR = "no";
-    };
-  };
-
-  # rename network devices
-  # udevadm info -q property -p /sys/class/net/<INTERFACE-NAME> | grep '^ID_PATH='
-  # udevadm info -q property -p /sys/class/net/<INTERFACE-NAME> | grep 'DRIVER='
-  # udevadm control --reload
-  # udevadm trigger --subsystem-match=net
-  systemd.network.links."10-usb-ethernet" = {
-    matchConfig = {
-      Path = "pci-0000:00:0d.0-usb-0:1:1.0";
-      Driver = "r8152";
-    };
-
-    linkConfig = {
-      Name = config.homelab.host.interface;
-    };
-  };
-
-  systemd.network.links."10-wifi" = {
-    matchConfig = {
-      Path = "pci-0000:00:14.3";
-      Driver = "iwlwifi";
-    };
-
-    linkConfig = {
-      Name = "wifi";
-    };
-  };
-
-  networking = {
-    networkmanager.unmanaged = [
-      "interface-name:${config.homelab.vlans.lan.name}"
-      "interface-name:vlan-${config.homelab.vlans.mgmt.name}"
-      "interface-name:vlan-${config.homelab.vlans.dmz.name}"
-      "interface-name:vlan-${config.homelab.vlans.infra.name}"
-      "interface-name:vlan-${config.homelab.vlans.iot.name}"
-      "interface-name:br-lan"
-      "interface-name:br-mgmt"
-      "interface-name:br-dmz"
-      "interface-name:br-infra"
-      "interface-name:br-iot"
-    ];
-
-    defaultGateway = {
-      address = config.homelab.host.gateway;
-      interface = "br-lan";
-    };
-
-    vlans = {
-      # IPv6 hexa speak => bootable == fdca:5a00:b007:ab1e/64
-      "vlan-${config.homelab.vlans.mgmt.name}" = {
-        id = config.homelab.vlans.mgmt.id;
-        interface = config.homelab.host.interface;
-      };
-
-      # IPv6 hexa speak => dead face == fdca:5a00:dead:face/64
-      "vlan-${config.homelab.vlans.dmz.name}" = {
-        id = config.homelab.vlans.dmz.id;
-        interface = config.homelab.host.interface;
-      };
-
-      "vlan-${config.homelab.vlans.infra.name}" = {
-        id = config.homelab.vlans.infra.id;
-        interface = config.homelab.host.interface;
-      };
-
-      # IPv6 hexa speak => data feed == fdca:5a00:da7a:feed/64
-      "vlan-${config.homelab.vlans.iot.name}" = {
-        id = config.homelab.vlans.iot.id;
-        interface = config.homelab.host.interface;
-      };
-    };
-
-    bridges = {
-      br-lan.interfaces = [ config.homelab.vlans.lan.name ];
-      br-mgmt.interfaces = [ "vlan-${config.homelab.vlans.mgmt.name}" ];
-      br-dmz.interfaces = [ "vlan-${config.homelab.vlans.dmz.name}" ];
-      br-infra.interfaces = [ "vlan-${config.homelab.vlans.infra.name}" ];
-      br-iot.interfaces = [ "vlan-${config.homelab.vlans.iot.name}" ];
-    };
-
-    interfaces = {
-      "${config.homelab.vlans.lan.name}" = { };
-      "vlan-${config.homelab.vlans.mgmt.name}" = { };
-      "vlan-${config.homelab.vlans.dmz.name}" = { };
-      "vlan-${config.homelab.vlans.infra.name}" = { };
-      "vlan-${config.homelab.vlans.iot.name}" = { };
-      br-lan.ipv4.addresses = [
-        {
-          address = lanAddress;
-          prefixLength = 24;
-        }
-      ];
-      br-mgmt.ipv4.addresses = [
-        {
-          address = managementAddress;
-          prefixLength = 24;
-        }
-      ];
-      br-dmz.ipv4.addresses = [
-        {
-          address = dmzAddress;
-          prefixLength = 24;
-        }
-      ];
-      br-infra.ipv4.addresses = [
-        {
-          address = infraAddress;
-          prefixLength = 24;
-        }
-      ];
-      br-iot.ipv4.addresses = [
-        {
-          address = iotAddress;
-          prefixLength = 24;
-        }
-      ];
-    };
   };
 
   ##############################################################################
@@ -308,9 +162,6 @@ in
       ../../modules/home-manager/term/security/gpg.nix
       ../../modules/home-manager/term/security/pass.nix
       ../../modules/home-manager/term/security/ssh.nix
-
-      # Networking
-      ../../modules/home-manager/term/packages/networking.nix
 
       # Desktop Apps
       # ../../home-manager/desktop/apps/cad.nix
