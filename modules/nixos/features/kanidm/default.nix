@@ -19,7 +19,7 @@ let
   appPlatform = "nixos";
   appDescription = "Simple, secure and fast identity management platform";
   appUrl = "https://kanidm.com/";
-  appPinnedVersion = pkgs.kanidmWithSecretProvisioning_1_8.version;
+  appPinnedVersion = pkgs.kanidmWithSecretProvisioning_1_12.version;
   deprecatedMessage = ''
     While lightweight and performant, Kanidm requires manual configuration for some operations. Migrated to Authentik for better web UI.
   '';
@@ -134,7 +134,7 @@ in
       services.kanidm = {
         enableServer = true;
 
-        package = pkgs.kanidmWithSecretProvisioning_1_6;
+        package = pkgs.kanidmWithSecretProvisioning_1_12; # 1_6/1_8 removed (EOL) in NixOS 26.11
 
         serverSettings = {
           domain = cfg.serviceDomain;

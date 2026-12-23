@@ -974,7 +974,8 @@ in
       netdata.appId = 400;
       ollama.appId = 410;
       open-webui.appId = 420;
-      #      next_free_.appId = 430;
+      garage.appId = 430;
+      #      next_free_.appId = 440;
     };
 
     # Compute the serviceAddressRegistry based on the portRegistry and VLAN IDs

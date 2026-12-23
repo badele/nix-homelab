@@ -134,6 +134,9 @@ in
         cab1e.tags = [
         ];
 
+        blackbox.tags = [
+        ];
+
       };
 
       instances = {
@@ -151,6 +154,7 @@ in
             "hangar16-vm" = { };
             "cab1e" = { };
             "constellation" = { };
+            "blackbox" = { };
           };
           roles.default.settings = {
             user = "root";
@@ -169,6 +173,7 @@ in
             "hangar16-vm" = { };
             "cab1e" = { };
             "constellation" = { };
+            "blackbox" = { };
           };
           roles.default.settings = {
             user = "badele";
@@ -255,6 +260,10 @@ in
           roles.default.machines.cab1e = {
             settings.host = "46.224.53.176";
           };
+          # lan (untagged) until the switch port is a trunk, then mgmt 192.168.240.32
+          roles.default.machines.blackbox = {
+            settings.host = "192.168.254.32";
+          };
         };
 
         # Fallback: Secure connections via Tor
@@ -266,6 +275,7 @@ in
             "hangar16-vm" = { };
             "cab1e" = { };
             "constellation" = { };
+            "blackbox" = { };
           };
         };
 
@@ -279,6 +289,7 @@ in
             "hangar16-vm" = { };
             "cab1e" = { };
             "constellation" = { };
+            "blackbox" = { };
           };
           roles.server.settings = {
             authorizedKeys = {
@@ -296,6 +307,7 @@ in
             "hangar16-vm" = { };
             "cab1e" = { };
             "constellation" = { };
+            "blackbox" = { };
           };
           roles.default.extraModules = [
             inputs.home-manager.nixosModules.home-manager
@@ -409,6 +421,7 @@ in
             "hangar16-vm" = { };
             "cab1e" = { };
             "constellation" = { };
+            "blackbox" = { };
           };
         };
 

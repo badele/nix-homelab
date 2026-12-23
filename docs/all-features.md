@@ -14,6 +14,43 @@ just doc-update
 
 <!-- BEGIN SECTION all_features file=./.templates/generate_all_available_features_table.html -->
 
+<h2 id="ai">AI</h2>
+<table>
+  <thead>
+    <tr>
+      <th>Icon</th>
+      <th>Service Name</th>
+      <th>Platform</th>
+      <th>Version</th>
+      <th>Description</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td align="center">
+        <img src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/ollama.png" width="48" height="48" alt="Ollama"/>
+      </td>
+      <td>
+        <a href="https://ollama.com">Ollama</a>
+      </td>
+      <td>nixos</td>
+      <td>0.40.17</td>
+      <td>Local LLM inference server</td>
+    </tr>
+    <tr>
+      <td align="center">
+        <img src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/open-webui.png" width="48" height="48" alt="Open WebUI"/>
+      </td>
+      <td>
+        <a href="/docs/features/open-webui.md">Open WebUI 📚</a>
+      </td>
+      <td>nixos</td>
+      <td>0.13.4</td>
+      <td>Web interface for Ollama LLM management</td>
+    </tr>
+  </tbody>
+</table>
+
 <h2 id="core-services">Core Services</h2>
 <table>
   <thead>
@@ -34,7 +71,7 @@ just doc-update
         <a href="/docs/features/acme.md">ACME 📚</a>
       </td>
       <td>nixos</td>
-      <td>4.35.2</td>
+      <td>5.6.0</td>
       <td>Let's Encrypt client and ACME library written in Go</td>
     </tr>
     <tr>
@@ -45,7 +82,7 @@ just doc-update
         <a href="/docs/features/blocky.md">Blocky 📚</a>
       </td>
       <td>nixos</td>
-      <td>0.31.0</td>
+      <td>0.38.0</td>
       <td>Fast and lightweight DNS proxy as ad-blocker for local network with many features</td>
     </tr>
     <tr>
@@ -56,8 +93,19 @@ just doc-update
         <a href="/docs/features/caddy.md">Caddy 📚</a>
       </td>
       <td>nixos</td>
-      <td>2.11.4</td>
+      <td>2.11.9</td>
       <td>Fast and extensible multi-platform HTTP/1-2-3 web server with automatic HTTPS</td>
+    </tr>
+    <tr>
+      <td align="center">
+        <img src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/garage.png" width="48" height="48" alt="Garage"/>
+      </td>
+      <td>
+        <a href="/docs/features/garage.md">Garage 📚</a>
+      </td>
+      <td>nixos</td>
+      <td>2.6.0</td>
+      <td>S3-compatible object storage (backups)</td>
     </tr>
     <tr>
       <td align="center">
@@ -67,7 +115,7 @@ just doc-update
         <a href="/docs/features/goaccess.md">GoAccess 📚</a>
       </td>
       <td>nixos</td>
-      <td>1.10.2</td>
+      <td>1.12</td>
       <td>Real-time web log analyzer and interactive viewer that runs in a terminal in *nix systems</td>
     </tr>
     <tr>
@@ -78,7 +126,7 @@ just doc-update
         <a href="/docs/features/mikrotik.md">MikroTik 📚</a>
       </td>
       <td>nixos</td>
-      <td>1.2.17</td>
+      <td>2.1.0</td>
       <td>MikroTik RouterOS management helpers</td>
     </tr>
     <tr>
@@ -89,7 +137,7 @@ just doc-update
         <a href="/docs/features/netbird.md">NetBird 📚</a>
       </td>
       <td>nixos</td>
-      <td>0.72.4</td>
+      <td>0.82.0</td>
       <td>WireGuard-based private mesh network with access controls</td>
     </tr>
     <tr>
@@ -111,7 +159,7 @@ just doc-update
         <a href="https://www.openssh.com/">OpenSSH</a>
       </td>
       <td>nixos</td>
-      <td>10.3p1</td>
+      <td>10.6p2</td>
       <td>Implementation of the SSH protocol</td>
     </tr>
     <tr>
@@ -122,7 +170,7 @@ just doc-update
         <a href="https://github.com/SaumonNet/proxmox-nixos">Proxmox VE</a>
       </td>
       <td>nixos</td>
-      <td>9.1.6</td>
+      <td>9.2.10</td>
       <td>Virtualization host with Proxmox VE on NixOS</td>
     </tr>
     <tr>
@@ -133,7 +181,7 @@ just doc-update
         <a href="/docs/features/tailscale.md">Tailscale 📚</a>
       </td>
       <td>nixos</td>
-      <td>1.98.5</td>
+      <td>1.106.3</td>
       <td>Node agent for Tailscale, a mesh VPN built on WireGuard</td>
     </tr>
     <tr>
@@ -214,7 +262,7 @@ just doc-update
         <a href="/docs/features/miniflux.md">Miniflux 📚</a>
       </td>
       <td>nixos</td>
-      <td>2.3.1</td>
+      <td>2.3.6</td>
       <td>Minimalist and opinionated feed reader</td>
     </tr>
     <tr>
@@ -258,7 +306,7 @@ just doc-update
         <a href="https://github.com/matze/wastebin">Wastebin</a>
       </td>
       <td>nixos</td>
-      <td>3.6.2</td>
+      <td>3.9.0</td>
       <td>Pastebin service</td>
     </tr>
   </tbody>
@@ -284,7 +332,7 @@ just doc-update
         <a href="https://gatus.io">Gatus</a>
       </td>
       <td>nixos</td>
-      <td>5.36.0</td>
+      <td>5.38.0</td>
       <td>Automated developer-oriented status page</td>
     </tr>
     <tr>
@@ -295,7 +343,7 @@ just doc-update
         <a href="https://grafana.com">Grafana</a>
       </td>
       <td>nixos</td>
-      <td>13.0.2</td>
+      <td>13.3.3</td>
       <td>Gorgeous metric viz, dashboards & editors for Graphite, InfluxDB & OpenTSDB</td>
     </tr>
     <tr>
@@ -306,7 +354,7 @@ just doc-update
         <a href="https://gethomepage.dev">Homepage</a>
       </td>
       <td>nixos</td>
-      <td>1.13.1</td>
+      <td>2.8.0</td>
       <td>Highly customisable dashboard with Docker and service API integrations</td>
     </tr>
     <tr>
@@ -317,7 +365,7 @@ just doc-update
         <a href="https://www.netdata.cloud">Netdata</a>
       </td>
       <td>nixos</td>
-      <td>2.10.3</td>
+      <td>2.12.3</td>
       <td>Real-time performance and health monitoring</td>
     </tr>
     <tr>
@@ -328,7 +376,7 @@ just doc-update
         <a href="/docs/features/vector.md">Vector 📚</a>
       </td>
       <td>nixos</td>
-      <td>0.55.0</td>
+      <td>0.63.0</td>
       <td>High-performance observability data pipeline</td>
     </tr>
     <tr>
@@ -339,7 +387,7 @@ just doc-update
         <a href="/docs/features/victorialogs.md">VictoriaLogs 📚</a>
       </td>
       <td>nixos</td>
-      <td>1.50.0</td>
+      <td>1.54.0</td>
       <td>User friendly log database from VictoriaMetrics</td>
     </tr>
     <tr>
@@ -350,7 +398,7 @@ just doc-update
         <a href="/docs/features/victoriametrics.md">Victoriametrics 📚</a>
       </td>
       <td>nixos</td>
-      <td>1.145.0</td>
+      <td>1.158.0</td>
       <td>Fast, cost-effective and scalable time series database, long-term remote storage for Prometheus</td>
     </tr>
   </tbody>
@@ -382,7 +430,7 @@ just doc-update
       </td>
       <td>Core Services</td>
       <td>nixos</td>
-      <td>4.39.20</td>
+      <td>4.39.28</td>
       <td>Single Sign-On multi-factor portal for web apps</td>
       <td><em>Migrated to Authentik. While Authentik requires some manual configuration, it offers more features and better integration capabilities.
 // https://github.com/badele/nix-homelab/docs/features/authentik.md
@@ -397,7 +445,7 @@ just doc-update
       </td>
       <td>Core Services</td>
       <td>nixos</td>
-      <td>2025.12.5</td>
+      <td>2026.5.6</td>
       <td>The authentication glue you need. </td>
       <td><em>Migrated to Zitadel. I migrated from Authentik to Zitadel because I encountered a migration issue from version 2025.10 to 2026.02. I found it unacceptable not to be able to migrate from a version only 4 months old (see the issue → [https://github.com/goauthentik/authentik/issues/20634](https://github.com/goauthentik/authentik/issues/20634)).
 // https://github.com/badele/nix-homelab/docs/features/zitadel.md
@@ -412,7 +460,7 @@ just doc-update
       </td>
       <td>Core Services</td>
       <td>nixos</td>
-      <td>1.8.6</td>
+      <td>1.12.4</td>
       <td>Simple, secure and fast identity management platform</td>
       <td><em>While lightweight and performant, Kanidm requires manual configuration for some operations. Migrated to Authentik for better web UI.
 </em></td>
@@ -426,7 +474,7 @@ just doc-update
       </td>
       <td>Core Services</td>
       <td>nixos</td>
-      <td>0.6.2</td>
+      <td>0.6.4</td>
       <td>Lightweight authentication server that provides an opinionated, simplified LDAP interface for authentication</td>
       <td><em>Previously used LLDAP with Authelia, now migrated to Authentik. Authentik provides built-in user management and more integrated features, eliminating the need for a separate LDAP server.
 </em></td>
@@ -459,7 +507,7 @@ a lightweight internet radio player without the Docker initialization overhead
       </td>
       <td>Core Services</td>
       <td>nixos</td>
-      <td>0.29.0</td>
+      <td>0.30.2</td>
       <td>Private certificate authority (X.509 & SSH) & ACME server for secure automated certificate management, so you can use TLS everywhere & SSO for SSH</td>
       <td><em>This feature is deprecated. While it works fine, it has significant limitations:
 it's difficult to add the self-signed CA to all devices. For example, Firefox
