@@ -33,7 +33,7 @@ in
   ];
 
   homelab = {
-    nameServer = "192.168.254.154";
+    nameServer = "192.168.254.1";
     host = {
       hostname = "hangar16";
       description = "Virtualization server for the homelab";
@@ -41,11 +41,31 @@ in
       address = "192.168.244.${suffix}";
       gateway = "192.168.254.254";
       addresses = {
-        lan  = { interface = "br-lan";   address = "192.168.254.${suffix}"; prefixLength = 24; };
-        mgmt = { interface = "br-mgmt";  address = "192.168.240.${suffix}"; prefixLength = 24; };
-        infra = { interface = "br-infra"; address = "192.168.244.${suffix}"; prefixLength = 24; };
-        dmz  = { interface = "br-dmz";   address = "192.168.32.${suffix}";  prefixLength = 24; };
-        iot  = { interface = "br-iot";   address = "192.168.40.${suffix}";  prefixLength = 24; };
+        lan = {
+          interface = "br-lan";
+          address = "192.168.254.${suffix}";
+          prefixLength = 24;
+        };
+        mgmt = {
+          interface = "br-mgmt";
+          address = "192.168.240.${suffix}";
+          prefixLength = 24;
+        };
+        infra = {
+          interface = "br-infra";
+          address = "192.168.244.${suffix}";
+          prefixLength = 24;
+        };
+        dmz = {
+          interface = "br-dmz";
+          address = "192.168.32.${suffix}";
+          prefixLength = 24;
+        };
+        iot = {
+          interface = "br-iot";
+          address = "192.168.40.${suffix}";
+          prefixLength = 24;
+        };
       };
       defaultAddressRef = "infra";
       managementAddressRef = "mgmt";
@@ -72,35 +92,59 @@ in
 
       blocky.serviceDomain = "blocky.${config.homelab.domain}"; # blocky domain name
       blocky.dnsTargetAddress = lib.mkForce config.homelab.host.address; # blocky DNS server address
-      blocky.registerScope = [ "private" ]; # Register this service in the private DNS zone of the homelab
-      blocky.dnsRegistrationScopes = [ "private" ]; # Add all private service on this blocky instance service
+      blocky.publish.dns = [ "private" ]; # Register this service in the private DNS zone of the homelab
+      blocky.collect.dns = [ "private" ]; # Add all private service on this blocky instance service
+
+      open-webui.enable = true;
+      open-webui.openFirewall = true;
+      open-webui.listenInterfaces = lib.mkForce [ "br-infra" ];
+      open-webui.serviceDomain = "openwebui.${config.homelab.domain}";
+      open-webui.publish.dns = [ "private" ];
+      open-webui.publish.menu = [ "private" ];
+      open-webui.dnsTargetAddress = allocateIPForService "infra" "open-webui";
+
+      ollama.enable = true;
+      ollama.openFirewall = true;
+      ollama.listenInterfaces = lib.mkForce [ "br-infra" ];
+      ollama.serviceDomain = "ollama.${config.homelab.domain}";
+      ollama.publish.dns = [ "private" ];
+      ollama.publish.menu = [ "private" ];
+      ollama.publish.victoriametrics = [ "private" ];
+      ollama.dnsTargetAddress = allocateIPForService "infra" "ollama";
+      ollama.loadModels = [
+        "mistral:7b-instruct"
+        "llama3.2:3b"
+        "gemma4:e4b"
+        "qwen3.5:4b-q4_K_M"
+      ];
+      ollama.syncModels = true;
 
       homepage-dashboard.enable = true;
       homepage-dashboard.openFirewall = true;
       homepage-dashboard.listenInterfaces = lib.mkForce [ "br-infra" ];
       homepage-dashboard.serviceDomain = "labrique-v2.${config.homelab.domain}";
-      homepage-dashboard.registerScope = [ "private" ];
+      homepage-dashboard.publish.dns = [ "private" ];
       homepage-dashboard.dnsTargetAddress = allocateIPForService "infra" "homepage-dashboard";
 
       gatus.enable = true;
       gatus.openFirewall = true;
       gatus.listenInterfaces = lib.mkForce [ "br-infra" ];
       gatus.serviceDomain = "signalisations-v2.${config.homelab.domain}";
-      gatus.registerScope = [ "private" ];
+      gatus.publish.dns = [ "private" ];
       gatus.dnsTargetAddress = allocateIPForService "infra" "gatus";
 
       grafana.enable = true;
       grafana.openFirewall = true;
       grafana.listenInterfaces = lib.mkForce [ "br-infra" ];
       grafana.serviceDomain = "lampiotes-v2.${config.homelab.domain}";
-      grafana.registerScope = [ "private" ];
+      grafana.publish.dns = [ "private" ];
       grafana.dnsTargetAddress = allocateIPForService "infra" "grafana";
 
       victoriametrics.enable = true;
       victoriametrics.openFirewall = true;
       victoriametrics.listenInterfaces = lib.mkForce [ "br-infra" ];
       victoriametrics.serviceDomain = "sondes-v2.${config.homelab.domain}";
-      victoriametrics.registerScope = [ "private" ];
+      victoriametrics.publish.dns = [ "private" ];
       victoriametrics.dnsTargetAddress = allocateIPForService "infra" "victoriametrics";
 
       # proxmox = {
@@ -128,6 +172,47 @@ in
   };
 
   ##############################################################################
+  # GPU — NVIDIA RTX 4050 Max-Q (Ada Lovelace) + Intel Iris Xe (PRIME Offload)
+  ##############################################################################
+
+  boot.blacklistedKernelModules = [ "nouveau" ];
+
+  # Éteint l'écran de la console TTY après 5 min d'inactivité clavier.
+  # Avec un driver DRM (i915), fbcon blank → DPMS off (rétroéclairage coupé).
+  boot.kernelParams = [ "consoleblank=300" ];
+
+  # Active le module NixOS NVIDIA même sans serveur X démarré
+  services.xserver.videoDrivers = [ "nvidia" ];
+
+  # Accès GPU depuis les conteneurs Podman/Docker (pour Ollama)
+  hardware.nvidia-container-toolkit.enable = true;
+
+  # ---------------------------------------------------------------------------
+  # VERIFICATION — après nixos-rebuild switch sur hangar16 :
+  #   lsmod | grep -E 'nvidia|nouveau'          # nvidia chargé, nouveau absent
+  #   nvidia-smi                                 # doit montrer RTX 4050 Max-Q
+  #   podman run --rm --device nvidia.com/gpu=all ubuntu:22.04 nvidia-smi
+  # ---------------------------------------------------------------------------
+
+  hardware.nvidia = {
+    open = true; # Ada Lovelace (Turing+) supporte les open kernel modules
+    modesetting.enable = true;
+    powerManagement.enable = false;
+    powerManagement.finegrained = false;
+    nvidiaSettings = false;
+    prime = {
+      offload = {
+        enable = true;
+        enableOffloadCmd = true;
+      };
+      intelBusId = "PCI:0:2:0"; # 0000:00:02.0 — Intel Iris Xe (i915)
+      nvidiaBusId = "PCI:1:0:0"; # 0000:01:00.0 — RTX 4050 Max-Q
+    };
+  };
+
+  hardware.graphics.enable = true;
+
+  ##############################################################################
   # badele User configuration
   ##############################################################################
 
@@ -137,6 +222,16 @@ in
   home-manager.users.badele = {
 
     home.stateVersion = "26.05";
+
+    # User packages
+    home.packages = [
+      pkgs.llmfit
+    ];
+
+    # Ollama CLI pointe vers le port interne (10000 + appId 410)
+    home.sessionVariables = {
+      OLLAMA_HOST = "http://127.0.0.1:10410";
+    };
 
     # Pass flake inputs to home-manager modules
     _module.args.inputs = self.inputs;

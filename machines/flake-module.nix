@@ -61,6 +61,25 @@ let
     }).config.homelab.hosts.localHost
   ) nixosMachineInventory;
 
+  sharedMenusCatalog = lib.mapAttrs (
+    machineName: _:
+    (inputs.nixpkgs.lib.nixosSystem {
+      modules = [ config.flake.clan.outputs.moduleForMachine.${machineName} ];
+      specialArgs = {
+        inherit self inputs;
+        inherit (inputs) clan-core;
+        isSharedDomainsCatalogEval = true;
+        isSharedIntegrationsCatalogEval = true;
+        isSharedHostsCatalogEval = true;
+        isSharedMenusCatalogEval = true;
+        sharedDomainsCatalog = { };
+        sharedIntegrationsCatalog = { };
+        sharedHostsCatalog = { };
+        sharedMenusCatalog = { };
+      };
+    }).config.homelab.menus.localEntries
+  ) nixosMachineInventory;
+
 in
 {
   imports = [
@@ -76,6 +95,7 @@ in
         sharedDomainsCatalog
         sharedHostsCatalog
         sharedIntegrationsCatalog
+        sharedMenusCatalog
         ;
     };
     inherit self;

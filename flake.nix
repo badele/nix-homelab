@@ -5,8 +5,12 @@
   description = "Nixos homelab configuration with flakes";
 
   inputs = {
-    # Nixpkgs
-    nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
+    # Nixpkgs — stable base for every machine. Upgrade procedure: docs/NIXOS-UPGRADE.md
+    nixpkgs.url = "github:nixos/nixpkgs/nixos-26.11";
+    # nixpkgs-unstable is used for volatile packages (ollama, open-webui…) that
+    # update frequently and are overlaid on top of the stable base via
+    # flakes/overlays/default.nix.
+    nixpkgs-unstable.url = "github:nixos/nixpkgs/nixos-unstable";
     # nixpkgs-master is used to temporarily pull packages that are broken in
     # nixos-unstable but already fixed in master (fix merged, not yet propagated).
     # Once the fix reaches nixos-unstable, revert the affected packages to pkgs.*
@@ -19,7 +23,7 @@
     # at the same time. Here's an working example:
 
     nixpkgs-victoriametrics = {
-      url = "github:nixos/nixpkgs/nixos-unstable";
+      url = "github:nixos/nixpkgs/nixos-26.11";
     };
 
     flake-parts.url = "github:hercules-ci/flake-parts";
@@ -31,7 +35,7 @@
 
     # Home manager
     home-manager = {
-      url = "github:nix-community/home-manager/master";
+      url = "github:nix-community/home-manager/release-26.11";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
@@ -59,7 +63,7 @@
 
     # Color scheme
     stylix = {
-      url = "github:danth/stylix";
+      url = "github:danth/stylix/release-26.11";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 

@@ -224,6 +224,9 @@ in
         grafana = {
           plugins = [
             pkgs.grafanaPlugins.victoriametrics-metrics-datasource
+            # NixOS 26.11: with declarativePlugins, built-in data sources are no
+            # longer included — required by the "Prometheus" datasource below.
+            pkgs.grafanaPlugins.prometheus
           ];
           deleteDatasources = [
             {

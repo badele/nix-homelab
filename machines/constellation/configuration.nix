@@ -117,7 +117,7 @@ in
       ##########################################################################
       openssh.enable = true;
       openssh.openFirewall = true;
-      openssh.registerScope = [ ];
+      openssh.publish.dns = [ ];
       openssh.listenInterfaces = lib.mkForce [
         "br-mgmt"
       ];
@@ -180,6 +180,18 @@ in
       blocky.enable = true;
       blocky.openFirewall = true;
       blocky.enableMetrics = true;
+      blocky.settings.upstreams.groups.default = lib.mkForce [
+        "185.222.222.222" # dns.sb
+        "45.11.45.11" # dns.sb
+        "dot.sb" # dns.sb
+        "https://dns.sb/dns-query" # dns.sb
+        "1.1.1.1" # Cloudflare
+        "1.0.0.1" # Cloudflare
+        "94.247.43.254" # ns8.he.de
+        "91.190.185.43" # ns8.fr
+        "194.36.144.87" # ns29.de
+        "195.10.195.195" # ns31.de
+      ];
       blocky.listenInterfaces = lib.mkForce [
         "br-dmz"
         "br-infra"
@@ -190,24 +202,25 @@ in
 
       blocky.dnsTargetAddress = lib.mkForce config.homelab.host.address; # blocky DNS server address
       blocky.serviceDomain = "stop-pub.${config.homelab.domain}";
-      blocky.registerScope = [ "private" ]; # Register this service in the private DNS zone of the homelab
-      blocky.dnsRegistrationScopes = [ "private" ]; # Add all private service on this blocky instance service
+      blocky.publish.dns = [ "private" ]; # Register this service in the private DNS zone of the homelab
+      blocky.collect.dns = [ "private" ]; # Add all private service on this blocky instance service
 
       homepage-dashboard.enable = true;
       homepage-dashboard.openFirewall = true;
       homepage-dashboard.serviceDomain = "labrique.${config.homelab.domain}";
-      homepage-dashboard.registerScope = [ "private" ];
+      homepage-dashboard.publish.dns = [ "private" ];
       homepage-dashboard.dnsTargetAddress = allocateIPForService "infra" "homepage-dashboard";
       homepage-dashboard.listenInterfaces = lib.mkForce [
         "br-infra"
       ];
+      homepage-dashboard.collect.menu = [ "private" ];
       homepage-dashboard.collectIntegrations = {
         cab1e = [ "netbird" ];
       };
 
       gatus.enable = true;
       gatus.openFirewall = true;
-      gatus.registerScope = [ "private" ];
+      gatus.publish.dns = [ "private" ];
       gatus.serviceDomain = "signalisations.${config.homelab.domain}";
       gatus.dnsTargetAddress = allocateIPForService "infra" "gatus";
       gatus.listenInterfaces = lib.mkForce [
@@ -220,7 +233,7 @@ in
       goaccess.enable = true;
       goaccess.openFirewall = true;
       goaccess.serviceDomain = "portique.${config.homelab.domain}";
-      goaccess.registerScope = [ "private" ];
+      goaccess.publish.dns = [ "private" ];
       goaccess.dnsTargetAddress = allocateIPForService "infra" "goaccess";
       goaccess.listenInterfaces = lib.mkForce [
         "br-infra"
@@ -229,7 +242,7 @@ in
       grafana.enable = true;
       grafana.openFirewall = true;
       grafana.serviceDomain = "lampiotes.${config.homelab.domain}";
-      grafana.registerScope = [ "private" ];
+      grafana.publish.dns = [ "private" ];
       grafana.dnsTargetAddress = allocateIPForService "infra" "grafana";
       grafana.listenInterfaces = lib.mkForce [
         "br-infra"
@@ -240,7 +253,7 @@ in
 
       it-tools.enable = true;
       it-tools.openFirewall = true;
-      it-tools.registerScope = [ "private" ];
+      it-tools.publish.dns = [ "private" ];
       it-tools.dnsTargetAddress = allocateIPForService "infra" "it-tools";
       it-tools.listenInterfaces = lib.mkForce [
         "br-infra"
@@ -248,7 +261,7 @@ in
       victoriametrics.enable = true;
       victoriametrics.openFirewall = true;
       victoriametrics.serviceDomain = "sondes.${config.homelab.domain}";
-      victoriametrics.registerScope = [ "private" ];
+      victoriametrics.publish.dns = [ "private" ];
       victoriametrics.dnsTargetAddress = allocateIPForService "infra" "victoriametrics";
       victoriametrics.listenInterfaces = lib.mkForce [
         "br-infra"
@@ -265,7 +278,7 @@ in
       victorialogs.enable = true;
       victorialogs.openFirewall = true;
       victorialogs.serviceDomain = "journaux.${config.homelab.domain}";
-      victorialogs.registerScope = [ "private" ];
+      victorialogs.publish.dns = [ "private" ];
       victorialogs.dnsTargetAddress = allocateIPForService "infra" "victorialogs";
       victorialogs.listenInterfaces = lib.mkForce [
         "br-infra"
@@ -283,7 +296,7 @@ in
 
       grist.enable = true;
       grist.openFirewall = true;
-      grist.registerScope = [ "private" ];
+      grist.publish.dns = [ "private" ];
       grist.dnsTargetAddress = allocateIPForService "infra" "grist";
       grist.listenInterfaces = lib.mkForce [
         "br-infra"

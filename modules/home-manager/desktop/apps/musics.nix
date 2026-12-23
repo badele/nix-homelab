@@ -12,12 +12,16 @@
   };
 
   home.packages = with pkgs; [
+    # Use this application with `pw-jack ardour` when using the JACK backend.
     ardour # Digital Audio Workstation (DAW) for recording, editing, mixing and mastering music
 
+    # Use this application with `pw-jack lmms` when using the JACK backend.
     lmms-full # Linux MultiMedia Studio
 
+    # Use this application with `pw-jack zrythm` when using the JACK backend.
     zrythm # Digital Audio Workstation (DAW) for recording, editing, mixing and mastering music
 
+    # Use this application with `pw-jack reaper` when using the JACK backend.
     reaper # Digital Audio Workstation (DAW) for recording, editing, mixing and mastering music
     reaper-reapack-extension # Package manager for REAPER that allows you to easily install and manage scripts, extensions and themes
     reaper-sws-extension # Collection of actions, scripts and utilities to enhance the functionality of REAPER
@@ -29,6 +33,7 @@
 
     alsa-utils # A collection of utilities for configuring and using the ALSA sound system
 
+    # Use this application with `pw-jack qtractor` when using the JACK backend.
     qtractor # Digital Audio Workstation (DAW) for recording, editing, mixing and mastering music
 
     wineWow64Packages.yabridge # A Wine-based VST bridge for Linux

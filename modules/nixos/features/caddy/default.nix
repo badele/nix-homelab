@@ -136,7 +136,8 @@ in
           environmentFile = config.clan.core.vars.generators.${envGeneratorName}.files.envfile.path;
           package = pkgs.caddy.withPlugins {
             plugins = [ "github.com/caddy-dns/hetzner/v2@v2.0.0" ];
-            hash = "sha256-9GL/usK5BXTlWXr+BMJpHqC1iota/A4lW2HILoqU8Hw=";
+            # caddy 2.11.9 (nixos-26.11)
+            hash = "sha256-Yi3R1kYDf8h8kVaRGc6V/qZDfJHBG/d1EkNlmOxhEak=";
           };
           globalConfig = ''
             cert_issuer acme {

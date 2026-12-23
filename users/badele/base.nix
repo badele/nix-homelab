@@ -2,7 +2,6 @@
 
   config,
   pkgs,
-  pkgs-master ? pkgs,
   ...
 }:
 let
@@ -61,6 +60,17 @@ in
     yazi = {
       enable = true;
       shellWrapperName = "y";
+
+      settings = {
+        preview.wrap = "yes";
+
+        plugin.prepend_previewers = [
+          {
+            mime = "message/*";
+            run = "code";
+          }
+        ];
+      };
     };
 
     mise = {
@@ -139,6 +149,7 @@ in
 
     ripgrep # A grep alternative
     fd # find alternative
+    ncdu # Disk usage analyzer
 
     bat # cat alternative
     curl # HTTP client
@@ -149,9 +160,5 @@ in
 
     up # UI interactively pipe
     wget # HTTP client
-
-    # AI
-    claude-code
-    pkgs-master.codex
   ];
 }

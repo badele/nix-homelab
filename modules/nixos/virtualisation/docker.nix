@@ -11,7 +11,8 @@
 
     oci-containers.backend = "docker";
 
-    containers.registries.search = [
+    # NixOS 26.11 / Podman 6: registries.search removed (V1 registries.conf format)
+    containers.registries.settings.unqualified-search-registries = [
       "docker.io"
       "ghcr.io"
       "lscr.io"

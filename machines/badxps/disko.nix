@@ -84,15 +84,15 @@ in
   # btrbk -c btrbk -c /etc/btrbk/home.conf
   # https://digint.ch/btrbk/doc/readme.html
   # systemctl start btrbk-<instance>
-  services.btrbk = {
-    instances."home" = {
-      onCalendar = "0/6:00";
-      settings = {
-        subvolume = "/home";
-        snapshot_dir = "/home";
-        snapshot_preserve = "3d 2w";
-        snapshot_preserve_min = "12h";
-      };
-    };
-  };
+  # services.btrbk = {
+  #   instances."home" = {
+  #     onCalendar = "0/6:00";
+  #     settings = {
+  #       subvolume = "/home";
+  #       snapshot_dir = "/home";
+  #       snapshot_preserve = "3d 2w";
+  #       snapshot_preserve_min = "12h";
+  #     };
+  #   };
+  # };
 }

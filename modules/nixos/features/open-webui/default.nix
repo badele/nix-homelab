@@ -54,6 +54,8 @@ in
   config = lib.mkMerge [
     {
       homelab.features.${appName} = {
+        manualConfiguration = true;
+
         appInfos = {
           category = appCategory;
           displayName = appDisplayName;
@@ -68,8 +70,20 @@ in
     }
 
     (lib.mkIf cfg.enable {
+      clan.core.vars.generators."${appName}-admin" = {
+        prompts."admin_username" = {
+          description = "Open WebUI admin username";
+          persist = true;
+        };
+        prompts."admin_password" = {
+          description = "Open WebUI admin password (set manually on first login)";
+          type = "hidden";
+          persist = true;
+        };
+      };
+
       homelab.features.${appName} = {
-        homepage = mkIf config.services.homepage-dashboard.enable {
+        homepage = {
           icon = appIcon;
           href = exposedURL;
           description = "${appDescription}  [${cfg.serviceDomain}]";

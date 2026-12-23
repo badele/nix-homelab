@@ -44,6 +44,18 @@ in
       };
 
       openFirewall = mkEnableOption "Open firewall ports (incoming)";
+
+      loadModels = mkOption {
+        type = listOf str;
+        default = [ ];
+        description = "Liste de modèles Ollama à télécharger automatiquement au démarrage (ollama pull).";
+        example = [
+          "llama3.2:3b"
+          "qwen2.5-coder:7b"
+        ];
+      };
+
+      syncModels = mkEnableOption "Supprimer les modèles absents de loadModels (synchronisation stricte)";
     };
   };
 
@@ -68,7 +80,7 @@ in
 
     (lib.mkIf cfg.enable {
       homelab.features.${appName} = {
-        homepage = mkIf config.services.homepage-dashboard.enable {
+        homepage = {
           icon = appIcon;
           href = exposedURL;
           description = "${appDescription}  [${cfg.serviceDomain}]";
@@ -97,6 +109,24 @@ in
         package = pkgs.ollama-cuda;
         host = "127.0.0.1";
         port = listenHttpPort;
+        loadModels = cfg.loadModels;
+        syncModels = cfg.syncModels;
+        environmentVariables = mkIf (cfg.publish.victoriametrics != [ ]) {
+          OLLAMA_METRICS = "1";
+        };
+      };
+
+      homelab.integrations.services.${appName} = mkIf (cfg.publish.victoriametrics != [ ]) {
+        displayName = appDisplayName;
+        category = appCategory;
+        icon = appIcon;
+        description = appDescription;
+        victoriametrics = {
+          metrics_path = "/metrics";
+          static_configs = [
+            { targets = [ "127.0.0.1:${toString listenHttpPort}" ]; }
+          ];
+        };
       };
 
       services.caddy.virtualHosts = mkIf cfg.openFirewall {
@@ -110,7 +140,9 @@ in
           '';
 
           extraConfig = ''
-            reverse_proxy 127.0.0.1:${toString listenHttpPort}
+            reverse_proxy 127.0.0.1:${toString listenHttpPort} {
+                header_up Host localhost
+            }
 
             header {
               # Force HTTPS for one year.

@@ -495,22 +495,61 @@ let
       })
     ];
 
+  # Vérifie qu'une interface est déclarée soit dans scripted networking soit dans networkd netdevs.
+  interfaceExistsInConfig =
+    interfaceName:
+    hasAttr interfaceName config.networking.interfaces
+    || any (nd: (nd.netdevConfig.Name or null) == interfaceName) (
+      attrValues config.systemd.network.netdevs
+    );
+
+  # Extrait les IPs d'un interface depuis systemd.network.networks (full networkd).
+  # Supporte les deux formats : Address (nouveau NixOS) et addressConfig.Address (ancien).
+  # Retourne [] pour les hosts utilisant scripted networking (aucun .network file ne matche).
+  resolveNetworkdIPv4Addresses =
+    interfaceName:
+    let
+      networks = filter (
+        n: (n.matchConfig.Name or null) == interfaceName
+      ) (attrValues config.systemd.network.networks);
+      cidrToIP = cidr: head (splitString "/" cidr);
+      extractAddrs =
+        netCfg:
+        filter (a: a != null) (
+          map (
+            e:
+            let
+              c = e.Address or (e.addressConfig.Address or null);
+            in
+            if c != null then cidrToIP c else null
+          ) (netCfg.addresses or [ ])
+        );
+    in
+    concatMap extractAddrs networks;
+
   resolveInterfaceIPv4Addresses =
     interfaceName:
-    lib.unique (
-      (map (address: address.address) (
+    let
+      scriptedAddresses = map (address: address.address) (
         attrByPath [ interfaceName "ipv4" "addresses" ] [ ] config.networking.interfaces
-      ))
+      );
+    in
+    lib.unique (
+      scriptedAddresses
+      ++ resolveNetworkdIPv4Addresses interfaceName
       ++ optional (interfaceName == config.homelab.host.interface) config.homelab.host.address
     );
 
   resolveInterfacePrimaryIPv4Address =
     interfaceName:
     let
-      addresses = attrByPath [ interfaceName "ipv4" "addresses" ] [ ] config.networking.interfaces;
+      scriptedAddresses = attrByPath [ interfaceName "ipv4" "addresses" ] [ ] config.networking.interfaces;
+      networkdAddresses = resolveNetworkdIPv4Addresses interfaceName;
     in
-    if addresses != [ ] then
-      [ (head addresses).address ]
+    if scriptedAddresses != [ ] then
+      [ (head scriptedAddresses).address ]
+    else if networkdAddresses != [ ] then
+      [ (head networkdAddresses) ]
     else
       optional (interfaceName == config.homelab.host.interface) config.homelab.host.address;
 
@@ -674,7 +713,7 @@ let
             else
               "${vlanCfg.prefixDomain}.${config.homelab.domain}";
         in
-        optional (hasAttr bridgeName config.networking.bridges && length bridgeAddresses == 1) (
+        optional (interfaceExistsInConfig bridgeName && length bridgeAddresses == 1) (
           nameValuePair "host-${vlanName}" {
             domain = "${config.networking.hostName}.${vlanDomain}";
             service = "host";
@@ -704,7 +743,7 @@ let
           ((featureCfg.openFirewall or false) || hasRestrictedSources) && listenInterfaces == [ ];
       in
       (map (interfaceName: {
-        assertion = hasAttr interfaceName config.networking.interfaces;
+        assertion = interfaceExistsInConfig interfaceName;
         message = "homelab.features.${featureName}.listenInterfaces references unknown interface '${interfaceName}'";
       }) listenInterfaces)
       ++ (map (interfaceName: {
