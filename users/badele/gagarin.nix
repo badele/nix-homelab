@@ -22,6 +22,7 @@ let
     "network"
     "networkmanager"
     "plugdev"
+    "proc"
     "qbittorrent-nox"
     "media"
   ];

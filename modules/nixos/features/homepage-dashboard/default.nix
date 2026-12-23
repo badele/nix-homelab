@@ -34,6 +34,34 @@ let
     config.homelab.integrations.services
     // selectSharedIntegrationServices "homepage" cfg.collectIntegrations;
 
+  # Scope-based cross-machine menu entries (mirrors blocky dnsRegistrationScopes pattern)
+  allSharedMenuEntries = lib.flatten (
+    map lib.attrValues (lib.attrValues config.homelab.menus.sharedEntries)
+  );
+
+  scopedMenuEntries = lib.filter (
+    entry:
+    entry.enabled
+    && entry.host != config.networking.hostName
+    && lib.any (scope: lib.elem scope cfg.collect.menu) (entry.registerScope or [ ])
+  ) allSharedMenuEntries;
+
+  scopedMenuEntriesByCategory = lib.foldl' (
+    acc: entry:
+    acc
+    // {
+      ${entry.category} = (acc.${entry.category} or [ ]) ++ [
+        {
+          ${entry.displayName} = {
+            icon = entry.icon;
+            href = entry.href;
+            description = entry.description;
+          } // lib.optionalAttrs (entry.siteMonitor != null) { siteMonitor = entry.siteMonitor; };
+        }
+      ];
+    }
+  ) { } scopedMenuEntries;
+
   categoryOrder = [
     "Essentials"
     "Media"
@@ -86,7 +114,9 @@ let
   ) { } (builtins.attrNames integrationServicesWithHomepage);
 
   allCategories = lib.unique (
-    (builtins.attrNames featureServicesByCategory) ++ (builtins.attrNames integrationServicesByCategory)
+    (builtins.attrNames featureServicesByCategory)
+    ++ (builtins.attrNames integrationServicesByCategory)
+    ++ (builtins.attrNames scopedMenuEntriesByCategory)
   );
 
   servicesByCategory = builtins.listToAttrs (
@@ -94,7 +124,8 @@ let
       name = category;
       value =
         (featureServicesByCategory.${category} or [ ])
-        ++ (integrationServicesByCategory.${category} or [ ]);
+        ++ (integrationServicesByCategory.${category} or [ ])
+        ++ (scopedMenuEntriesByCategory.${category} or [ ]);
     }) allCategories
   );
 
@@ -127,6 +158,7 @@ in
       };
 
       openFirewall = mkEnableOption "Open firewall ports (incoming)";
+
     };
   };
 

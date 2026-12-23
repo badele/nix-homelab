@@ -23,20 +23,41 @@ let
       (builtins.head (builtins.head internetMachine.settings.imports).imports).host;
 in
 {
-  programs.zsh.enable = true;
+  programs = {
+    zsh.enable = true;
+
+    # Enable nix-ld to allow running Nix programs without a full Nix installation
+    nix-ld = {
+      enable = true;
+      libraries = with pkgs; [
+        stdenv.cc.cc
+        glibc
+
+        # X11 / input
+        libX11
+        libXcursor
+        libXi
+        libXrandr
+        libXrender
+        libXext
+        libXfixes
+        libxcb
+        libXinerama
+        libxkbcommon
+
+        # OpenGL / EGL
+        libglvnd
+        mesa
+        libdrm
+        libGL
+      ];
+    };
+  };
 
   # Make userconf options available to all Home Manager users on this host.
   home-manager.sharedModules = [
     ../../modules/home-manager/modules/userconf.nix
   ];
-
-  # TODO: remove once anki fix (PR #584713) reaches nixos-unstable
-  home-manager.extraSpecialArgs = {
-    pkgs-master = import self.inputs.nixpkgs-master {
-      inherit (pkgs) system;
-      config.allowUnfree = true;
-    };
-  };
 
   homelab = {
     nameServer = targetIP;
@@ -47,7 +68,7 @@ in
       address = "192.168.254.179"; # TODO: use targetIP
       gateway = "192.168.254.254";
 
-      nproc = 4;
+      nproc = 12;
     };
 
     features = {
@@ -315,11 +336,11 @@ in
     source = "${pkgs.qemu}/libexec/qemu-bridge-helper";
   };
 
-  homelab.features.netdata = {
-    enable = true;
-    registerScope = [ "private" ]; # Register this service in the private DNS zone of the homelab
-    serviceDomain = "netdata.badxps.${config.homelab.domain}";
-  };
+  # homelab.features.netdata = {
+  #   enable = true;
+  #   publish.dns = [ "private" ]; # Register this service in the private DNS zone of the homelab
+  #   serviceDomain = "netdata.badxps.${config.homelab.domain}";
+  # };
 
   # Backup existing files with a timestamp to avoid backup name collisions.
   home-manager.backupCommand = pkgs.writeShellScript "hm-backup-command" ''
@@ -398,6 +419,9 @@ in
       ../../modules/home-manager/desktop/apps/base.nix
     ];
   };
+
+  nix.daemonCPUSchedPolicy = "idle"; # keep desktop responsive during builds
+  nix.daemonIOSchedClass = "idle";
 
   clan.core.networking.targetHost = "root@${targetIP}";
 }

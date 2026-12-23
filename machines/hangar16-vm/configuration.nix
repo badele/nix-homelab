@@ -72,6 +72,10 @@ in
 
   homelab.features = {
     blocky.serviceDomain = lib.mkForce "blocky-vm.${config.homelab.domain}";
+    # VM does not publish to cross-machine catalogues (dashboard, metrics)
+    ollama.publish.menu = lib.mkForce [ ];
+    ollama.publish.victoriametrics = lib.mkForce [ ];
+    open-webui.publish.menu = lib.mkForce [ ];
     # hangar16 already sets blocky.listenInterfaces with mkForce, which is
     # equivalent to mkOverride 50. We use mkOverride 49 here so the VM replaces
     # the inherited list instead of merging with it.

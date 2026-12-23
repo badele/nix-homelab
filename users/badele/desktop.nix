@@ -1,10 +1,11 @@
 {
   pkgs,
-  pkgs-master ? pkgs,
+  pkgs-master,
   ...
 }:
 {
   imports = [
+    ../../modules/home-manager/modules/pkgs-master.nix
     ../../modules/home-manager/desktop/apps/base.nix
 
     # Desktop Apps
@@ -50,6 +51,8 @@
 
   home.packages = with pkgs; [
     blender
+    # Use this application with `pw-jack audacity` when using the JACK backend.
+    audacity
 
     pkgs-master.anki
   ];

@@ -10,7 +10,8 @@
     # theme = "solarized";
     settings = {
       modi = "drun";
-      font = "Source Code Pro 18";
+      # stylix (release-26.11) also sets settings.font: our explicit choice wins
+      font = lib.mkForce "Source Code Pro 18";
       "show-icons" = true;
       "icon-theme" = "Papirus";
     };

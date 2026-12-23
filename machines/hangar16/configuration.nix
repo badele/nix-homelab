@@ -3,21 +3,17 @@
   lib,
   pkgs,
   self,
+  allocateIPForService,
   ...
 }:
+# Network configuration is in ./networking.nix
 
 # The Host configuration use the tag
 # See the machines/flake-module.nix for the tag definition and usage
 # in the clan-core module
 
 let
-  # first time ssh
-  serverSuffixIPv4 = "16";
-  lanAddress = "192.168.254.${serverSuffixIPv4}";
-  managementAddress = "192.168.240.${serverSuffixIPv4}";
-  infraAddress = "192.168.244.${serverSuffixIPv4}";
-  dmzAddress = "192.168.32.${serverSuffixIPv4}";
-  iotAddress = "192.168.40.${serverSuffixIPv4}";
+  suffix = "16";
   internetMachine = self.clan.inventory.instances.internet.roles.default.machines.hangar16;
   # Clan inventory may expose machine settings directly or through imported fragments.
   targetHost =
@@ -27,6 +23,8 @@ let
       (builtins.head (builtins.head internetMachine.settings.imports).imports).host;
 in
 {
+  imports = [ ./networking.nix ];
+
   programs.zsh.enable = true;
 
   # Make userconf options available to all Home Manager users on this host.
@@ -35,41 +33,41 @@ in
   ];
 
   homelab = {
-    nameServer = "192.168.254.154";
+    nameServer = "192.168.254.1";
     host = {
       hostname = "hangar16";
       description = "Virtualization server for the homelab";
-      interface = config.homelab.vlans.lan.name;
-      address = lanAddress;
+      interface = "trunk";
+      address = "192.168.244.${suffix}";
       gateway = "192.168.254.254";
       addresses = {
         lan = {
           interface = "br-lan";
-          address = lanAddress;
+          address = "192.168.254.${suffix}";
           prefixLength = 24;
         };
         mgmt = {
           interface = "br-mgmt";
-          address = managementAddress;
+          address = "192.168.240.${suffix}";
           prefixLength = 24;
         };
         infra = {
           interface = "br-infra";
-          address = infraAddress;
+          address = "192.168.244.${suffix}";
           prefixLength = 24;
         };
         dmz = {
           interface = "br-dmz";
-          address = dmzAddress;
+          address = "192.168.32.${suffix}";
           prefixLength = 24;
         };
         iot = {
           interface = "br-iot";
-          address = iotAddress;
+          address = "192.168.40.${suffix}";
           prefixLength = 24;
         };
       };
-      defaultAddressRef = "lan";
+      defaultAddressRef = "infra";
       managementAddressRef = "mgmt";
 
       nproc = 20;
@@ -94,32 +92,60 @@ in
 
       blocky.serviceDomain = "blocky.${config.homelab.domain}"; # blocky domain name
       blocky.dnsTargetAddress = lib.mkForce config.homelab.host.address; # blocky DNS server address
-      blocky.registerScope = [ "private" ]; # Register this service in the private DNS zone of the homelab
-      blocky.dnsRegistrationScopes = [ "private" ]; # Add all private service on this blocky instance service
+      blocky.publish.dns = [ "private" ]; # Register this service in the private DNS zone of the homelab
+      blocky.collect.dns = [ "private" ]; # Add all private service on this blocky instance service
+
+      open-webui.enable = true;
+      open-webui.openFirewall = true;
+      open-webui.listenInterfaces = lib.mkForce [ "br-infra" ];
+      open-webui.serviceDomain = "openwebui.${config.homelab.domain}";
+      open-webui.publish.dns = [ "private" ];
+      open-webui.publish.menu = [ "private" ];
+      open-webui.dnsTargetAddress = allocateIPForService "infra" "open-webui";
+
+      ollama.enable = true;
+      ollama.openFirewall = true;
+      ollama.listenInterfaces = lib.mkForce [ "br-infra" ];
+      ollama.serviceDomain = "ollama.${config.homelab.domain}";
+      ollama.publish.dns = [ "private" ];
+      ollama.publish.menu = [ "private" ];
+      ollama.publish.victoriametrics = [ "private" ];
+      ollama.dnsTargetAddress = allocateIPForService "infra" "ollama";
+      ollama.loadModels = [
+        "mistral:7b-instruct"
+        "llama3.2:3b"
+        "gemma4:e4b"
+        "qwen3.5:4b-q4_K_M"
+      ];
+      ollama.syncModels = true;
 
       homepage-dashboard.enable = true;
       homepage-dashboard.openFirewall = true;
       homepage-dashboard.listenInterfaces = lib.mkForce [ "br-infra" ];
       homepage-dashboard.serviceDomain = "labrique-v2.${config.homelab.domain}";
-      homepage-dashboard.registerScope = [ "private" ];
+      homepage-dashboard.publish.dns = [ "private" ];
+      homepage-dashboard.dnsTargetAddress = allocateIPForService "infra" "homepage-dashboard";
 
       gatus.enable = true;
       gatus.openFirewall = true;
       gatus.listenInterfaces = lib.mkForce [ "br-infra" ];
       gatus.serviceDomain = "signalisations-v2.${config.homelab.domain}";
-      gatus.registerScope = [ "private" ];
+      gatus.publish.dns = [ "private" ];
+      gatus.dnsTargetAddress = allocateIPForService "infra" "gatus";
 
       grafana.enable = true;
       grafana.openFirewall = true;
       grafana.listenInterfaces = lib.mkForce [ "br-infra" ];
       grafana.serviceDomain = "lampiotes-v2.${config.homelab.domain}";
-      grafana.registerScope = [ "private" ];
+      grafana.publish.dns = [ "private" ];
+      grafana.dnsTargetAddress = allocateIPForService "infra" "grafana";
 
       victoriametrics.enable = true;
       victoriametrics.openFirewall = true;
       victoriametrics.listenInterfaces = lib.mkForce [ "br-infra" ];
       victoriametrics.serviceDomain = "sondes-v2.${config.homelab.domain}";
-      victoriametrics.registerScope = [ "private" ];
+      victoriametrics.publish.dns = [ "private" ];
+      victoriametrics.dnsTargetAddress = allocateIPForService "infra" "victoriametrics";
 
       # proxmox = {
       #   enable = true;
@@ -145,133 +171,46 @@ in
 
   };
 
-  # Use blocky local DNS server for resolving local homelab services and domains.
-  services.resolved = {
-    enable = true;
-    settings.Resolve = {
-      DNS = [ config.homelab.nameServer ];
-      Domains = [ config.homelab.domain ];
-      LLMNR = "no";
+  ##############################################################################
+  # GPU — NVIDIA RTX 4050 Max-Q (Ada Lovelace) + Intel Iris Xe (PRIME Offload)
+  ##############################################################################
+
+  boot.blacklistedKernelModules = [ "nouveau" ];
+
+  # Éteint l'écran de la console TTY après 5 min d'inactivité clavier.
+  # Avec un driver DRM (i915), fbcon blank → DPMS off (rétroéclairage coupé).
+  boot.kernelParams = [ "consoleblank=300" ];
+
+  # Active le module NixOS NVIDIA même sans serveur X démarré
+  services.xserver.videoDrivers = [ "nvidia" ];
+
+  # Accès GPU depuis les conteneurs Podman/Docker (pour Ollama)
+  hardware.nvidia-container-toolkit.enable = true;
+
+  # ---------------------------------------------------------------------------
+  # VERIFICATION — après nixos-rebuild switch sur hangar16 :
+  #   lsmod | grep -E 'nvidia|nouveau'          # nvidia chargé, nouveau absent
+  #   nvidia-smi                                 # doit montrer RTX 4050 Max-Q
+  #   podman run --rm --device nvidia.com/gpu=all ubuntu:22.04 nvidia-smi
+  # ---------------------------------------------------------------------------
+
+  hardware.nvidia = {
+    open = true; # Ada Lovelace (Turing+) supporte les open kernel modules
+    modesetting.enable = true;
+    powerManagement.enable = false;
+    powerManagement.finegrained = false;
+    nvidiaSettings = false;
+    prime = {
+      offload = {
+        enable = true;
+        enableOffloadCmd = true;
+      };
+      intelBusId = "PCI:0:2:0"; # 0000:00:02.0 — Intel Iris Xe (i915)
+      nvidiaBusId = "PCI:1:0:0"; # 0000:01:00.0 — RTX 4050 Max-Q
     };
   };
 
-  # rename network devices
-  # udevadm info -q property -p /sys/class/net/<INTERFACE-NAME> | grep '^ID_PATH='
-  # udevadm info -q property -p /sys/class/net/<INTERFACE-NAME> | grep 'DRIVER='
-  # udevadm control --reload
-  # udevadm trigger --subsystem-match=net
-  systemd.network.links."10-usb-ethernet" = {
-    matchConfig = {
-      Path = "pci-0000:00:0d.0-usb-0:1:1.0";
-      Driver = "r8152";
-    };
-
-    linkConfig = {
-      Name = config.homelab.host.interface;
-    };
-  };
-
-  systemd.network.links."10-wifi" = {
-    matchConfig = {
-      Path = "pci-0000:00:14.3";
-      Driver = "iwlwifi";
-    };
-
-    linkConfig = {
-      Name = "wifi";
-    };
-  };
-
-  networking = {
-    networkmanager.unmanaged = [
-      "interface-name:${config.homelab.vlans.lan.name}"
-      "interface-name:vlan-${config.homelab.vlans.mgmt.name}"
-      "interface-name:vlan-${config.homelab.vlans.dmz.name}"
-      "interface-name:vlan-${config.homelab.vlans.infra.name}"
-      "interface-name:vlan-${config.homelab.vlans.iot.name}"
-      "interface-name:br-lan"
-      "interface-name:br-mgmt"
-      "interface-name:br-dmz"
-      "interface-name:br-infra"
-      "interface-name:br-iot"
-    ];
-
-    defaultGateway = {
-      address = config.homelab.host.gateway;
-      interface = "br-lan";
-    };
-
-    vlans = {
-      # IPv6 hexa speak => bootable == fdca:5a00:b007:ab1e/64
-      "vlan-${config.homelab.vlans.mgmt.name}" = {
-        id = config.homelab.vlans.mgmt.id;
-        interface = config.homelab.host.interface;
-      };
-
-      # IPv6 hexa speak => dead face == fdca:5a00:dead:face/64
-      "vlan-${config.homelab.vlans.dmz.name}" = {
-        id = config.homelab.vlans.dmz.id;
-        interface = config.homelab.host.interface;
-      };
-
-      "vlan-${config.homelab.vlans.infra.name}" = {
-        id = config.homelab.vlans.infra.id;
-        interface = config.homelab.host.interface;
-      };
-
-      # IPv6 hexa speak => data feed == fdca:5a00:da7a:feed/64
-      "vlan-${config.homelab.vlans.iot.name}" = {
-        id = config.homelab.vlans.iot.id;
-        interface = config.homelab.host.interface;
-      };
-    };
-
-    bridges = {
-      br-lan.interfaces = [ config.homelab.vlans.lan.name ];
-      br-mgmt.interfaces = [ "vlan-${config.homelab.vlans.mgmt.name}" ];
-      br-dmz.interfaces = [ "vlan-${config.homelab.vlans.dmz.name}" ];
-      br-infra.interfaces = [ "vlan-${config.homelab.vlans.infra.name}" ];
-      br-iot.interfaces = [ "vlan-${config.homelab.vlans.iot.name}" ];
-    };
-
-    interfaces = {
-      "${config.homelab.vlans.lan.name}" = { };
-      "vlan-${config.homelab.vlans.mgmt.name}" = { };
-      "vlan-${config.homelab.vlans.dmz.name}" = { };
-      "vlan-${config.homelab.vlans.infra.name}" = { };
-      "vlan-${config.homelab.vlans.iot.name}" = { };
-      br-lan.ipv4.addresses = [
-        {
-          address = lanAddress;
-          prefixLength = 24;
-        }
-      ];
-      br-mgmt.ipv4.addresses = [
-        {
-          address = managementAddress;
-          prefixLength = 24;
-        }
-      ];
-      br-dmz.ipv4.addresses = [
-        {
-          address = dmzAddress;
-          prefixLength = 24;
-        }
-      ];
-      br-infra.ipv4.addresses = [
-        {
-          address = infraAddress;
-          prefixLength = 24;
-        }
-      ];
-      br-iot.ipv4.addresses = [
-        {
-          address = iotAddress;
-          prefixLength = 24;
-        }
-      ];
-    };
-  };
+  hardware.graphics.enable = true;
 
   ##############################################################################
   # badele User configuration
@@ -283,6 +222,16 @@ in
   home-manager.users.badele = {
 
     home.stateVersion = "26.05";
+
+    # User packages
+    home.packages = [
+      pkgs.llmfit
+    ];
+
+    # Ollama CLI pointe vers le port interne (10000 + appId 410)
+    home.sessionVariables = {
+      OLLAMA_HOST = "http://127.0.0.1:10410";
+    };
 
     # Pass flake inputs to home-manager modules
     _module.args.inputs = self.inputs;
@@ -308,9 +257,6 @@ in
       ../../modules/home-manager/term/security/gpg.nix
       ../../modules/home-manager/term/security/pass.nix
       ../../modules/home-manager/term/security/ssh.nix
-
-      # Networking
-      ../../modules/home-manager/term/packages/networking.nix
 
       # Desktop Apps
       # ../../home-manager/desktop/apps/cad.nix

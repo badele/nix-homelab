@@ -1,9 +1,12 @@
 {
   config,
+  pkgs,
+  pkgs-master,
   ...
 }:
 {
   imports = [
+    ../../modules/home-manager/modules/pkgs-master.nix
     ../../modules/home-manager/term/apps/neovim.nix
     ../../modules/home-manager/term/apps/emacs.nix
 
@@ -37,4 +40,20 @@
       };
     };
   };
+
+  # Ollama remote (hangar16, via Caddy)
+  home.sessionVariables = {
+    OLLAMA_HOST = "https://ollama.ma-cabane.net";
+  };
+
+  home.packages = with pkgs; [
+    # AI
+    claude-code
+    pkgs-master.codex
+    ollama
+
+    binutils
+    pax-utils
+  ];
+
 }

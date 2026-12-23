@@ -11,8 +11,7 @@
 # This host use KDE desktop environment
 
 let
-  # first time ssh
-  buildHost = "192.168.254.179";
+  buildHost = "192.168.254.224";
   internetMachine = self.clan.inventory.instances.internet.roles.default.machines.airlock;
   # Clan inventory may expose machine settings directly or through imported fragments.
   targetHost =
@@ -191,6 +190,6 @@ in
     ];
   };
 
-  # clan.core.networking.targetHost = "root@${targetHost}";
+  # Use badxps as the remote build host.
   clan.core.networking.buildHost = "badele@${buildHost}";
 }

@@ -78,7 +78,6 @@ in
     enable = true;
     settings.Resolve = {
       DNSSEC = "false";
-      LLMNR = "false";
       FallbackDNS = [
         "9.9.9.9"
         "1.1.1.1"

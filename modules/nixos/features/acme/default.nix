@@ -91,7 +91,10 @@ in
             dnsProvider = cfg.dnsProvider;
             group = config.services.caddy.group;
             environmentFile = config.clan.core.vars.generators.${envGeneratorName}.files.envfile.path;
-            dnsPropagationCheck = true;
+            # NixOS 26.11 (lego 5): dnsPropagationCheck was split in two.
+            # Authoritative check (default true) = previous behaviour; the recursive
+            # check (default false) may see cached records from local resolvers.
+            dnsAuthoritativePropagationCheck = true;
           };
         };
 

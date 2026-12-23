@@ -30,7 +30,7 @@ let
       entry:
       entry.enabled
       && entry.targetAddress != null
-      && any (scope: elem scope cfg.dnsRegistrationScopes) entry.registerScope
+      && any (scope: elem scope cfg.collect.dns) entry.registerScope
     )
     sharedDomainEntries;
 
@@ -78,11 +78,6 @@ in
       openFirewall = mkEnableOption "Open firewall ports (incoming)";
       openTailscale = mkEnableOption "Open firewall ports for tailscale (incoming)";
 
-      dnsRegistrationScopes = mkOption {
-        type = listOf str;
-        default = [ ];
-        description = "DNS registration scopes published by Blocky custom DNS.";
-      };
     };
   };
 

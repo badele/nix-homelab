@@ -130,6 +130,62 @@ let
     };
   };
 
+  publishOptions = {
+    dns = mkOption {
+      type = listOf str;
+      default = [ ];
+      description = "DNS scopes for this service (replaces registerScope). Blocky instances with matching collect.dns will register this service's domain.";
+    };
+    menu = mkOption {
+      type = listOf str;
+      default = [ ];
+      description = "Dashboard menu scopes. Homepage instances with matching collect.menu will show this service.";
+    };
+    gatus = mkOption {
+      type = listOf str;
+      default = [ ];
+      description = "Gatus scopes. Gatus instances with matching collect.gatus will include this service's health checks.";
+    };
+    victoriametrics = mkOption {
+      type = listOf str;
+      default = [ ];
+      description = "VictoriaMetrics scopes. VictoriaMetrics instances with matching collect.victoriametrics will scrape this service.";
+    };
+    grafana = mkOption {
+      type = listOf str;
+      default = [ ];
+      description = "Grafana scopes. Grafana instances with matching collect.grafana will add this service's datasource.";
+    };
+  };
+
+  collectOptions = {
+    dns = mkOption {
+      type = listOf str;
+      default = [ ];
+      description = "DNS scopes to collect from the shared catalogue (replaces dnsRegistrationScopes on blocky).";
+    };
+    menu = mkOption {
+      type = listOf str;
+      default = [ ];
+      description = "Dashboard menu scopes to collect from the shared catalogue (replaces collectMenuScopes on homepage-dashboard).";
+    };
+    gatus = mkOption {
+      type = listOf str;
+      default = [ ];
+      description = "Gatus scopes to collect from the shared catalogue.";
+    };
+    victoriametrics = mkOption {
+      type = listOf str;
+      default = [ ];
+      description = "VictoriaMetrics scopes to collect from the shared catalogue.";
+    };
+    grafana = mkOption {
+      type = listOf str;
+      default = [ ];
+      description = "Grafana scopes to collect from the shared catalogue.";
+    };
+  };
+
   # Helper function to create common feature options
   # Usage in feature modules: mkFeatureOptions { extraOptions = { ... }; }
   mkFeatureOptions =
@@ -148,6 +204,24 @@ let
         default = { };
         description = ''
           Application informations
+        '';
+      };
+
+      publish = mkOption {
+        type = submodule { options = publishOptions; };
+        default = { };
+        description = ''
+          Scope-based publication of this service to other homelab consumers.
+          publish.dns drives DNS registration; publish.menu drives dashboard visibility.
+        '';
+      };
+
+      collect = mkOption {
+        type = submodule { options = collectOptions; };
+        default = { };
+        description = ''
+          Scope-based collection from the shared homelab catalogue.
+          collect.dns replaces dnsRegistrationScopes; collect.menu replaces collectMenuScopes.
         '';
       };
 
@@ -191,14 +265,6 @@ let
         description = ''
           Network interfaces used to expose this feature.
           Interface names are resolved to IPv4 addresses from networking.interfaces.
-        '';
-      };
-
-      registerScope = mkOption {
-        type = listOf str;
-        default = [ ];
-        description = ''
-          DNS registration scopes used when publishing this feature domain.
         '';
       };
 
@@ -388,5 +454,7 @@ in
     mkFirewallInterfaces
     mkRootlessPodmanService
     mkRootlessPodmanAliases
+    publishOptions
+    collectOptions
     ;
 }

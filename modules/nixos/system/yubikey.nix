@@ -16,6 +16,9 @@
   security.pam.services = {
     swaylock = { };
   };
+  # NixOS 26.11: FUSE (fusermount3 wrapper, /etc/fuse.conf) is now opt-in,
+  # userAllowOther alone no longer has any effect.
+  programs.fuse.enable = true;
   programs.fuse.userAllowOther = true;
 
   environment.systemPackages = with pkgs; [

@@ -9,17 +9,19 @@
   # https://dnsprivacy.org/public_resolvers
   # https://www.joindns4.eu/for-public
   bootstrapDns = [
-    "9.9.9.9"
-    "1.1.1.1"
+
+    "185.222.222.222" # dns.sb
   ];
 
   upstreams = {
     groups = {
       default = [
-        "9.9.9.9"
-        "149.112.112.112"
-        "https://dns.quad9.net/dns-query"
-        "tcp-tls:dns.quad9.net"
+        "185.222.222.222" # dns.sb
+        "45.11.45.11" # dns.sb
+        "dot.sb" # dns.sb
+        "https://dns.sb/dns-query" # dns.sb
+        "1.1.1.1" # Cloudflare
+        "1.0.0.1" # Cloudflare
       ];
     };
   };

@@ -1,10 +1,12 @@
 {
   lib,
   pkgs,
-  pkgs-master ? pkgs,
+  pkgs-master,
   ...
 }:
 {
+  imports = [ ../../modules/pkgs-master.nix ];
+
   nixpkgs.config.allowUnfreePredicate =
     pkg:
     builtins.elem (lib.getName pkg) [

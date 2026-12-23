@@ -329,6 +329,8 @@ in
             { class = "gimp-2.10"; }
             { class = "Anki"; }
             { class = "ksnip"; }
+            { class = "QLog"; }
+
           ];
         };
 
