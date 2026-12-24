@@ -21,7 +21,7 @@
       </tr>
       <tr>
         <th>Version</th>
-        <td>2025.12.5</td>
+        <td>2026.5.6</td>
       </tr>
       <tr>
         <th>Site link</th>

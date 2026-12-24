@@ -116,6 +116,12 @@ All Available homelab features :
   </tr>
   <tr>
     <td align="center" width="16%">
+      <a href="/docs/all-features.md#core-services" title="S3-compatible object storage (backups)">
+        <img src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/garage.png" width="48" height="48" alt="Garage"/>
+        <br/>Garage
+      </a>
+    </td>
+    <td align="center" width="16%">
       <a href="/docs/all-features.md#system-health" title="Automated developer-oriented status page">
         <img src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/gatus.png" width="48" height="48" alt="Gatus"/>
         <br/>Gatus
@@ -145,14 +151,14 @@ All Available homelab features :
         <br/>Homepage
       </a>
     </td>
+  </tr>
+  <tr>
     <td align="center" width="16%">
       <a href="/docs/all-features.md#essentials" title="Collection of handy online tools for developers, with great UX">
         <img src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/it-tools.png" width="48" height="48" alt="it-tools"/>
         <br/>it-tools
       </a>
     </td>
-  </tr>
-  <tr>
     <td align="center" width="16%">
       <a href="/docs/all-features.md#deprecated-services" title="Simple, secure and fast identity management platform">
         <img src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/kanidm.png" width="48" height="48" alt="Kanidm"/>
@@ -183,14 +189,14 @@ All Available homelab features :
         <br/>Miniflux
       </a>
     </td>
+  </tr>
+  <tr>
     <td align="center" width="16%">
       <a href="/docs/all-features.md#core-services" title="WireGuard-based private mesh network with access controls">
         <img src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/netbird.png" width="48" height="48" alt="NetBird"/>
         <br/>NetBird
       </a>
     </td>
-  </tr>
-  <tr>
     <td align="center" width="16%">
       <a href="/docs/all-features.md#system-health" title="Real-time performance and health monitoring">
         <img src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/netdata.png" width="48" height="48" alt="Netdata"/>
@@ -204,11 +210,25 @@ All Available homelab features :
       </a>
     </td>
     <td align="center" width="16%">
+      <a href="/docs/all-features.md#ai" title="Local LLM inference server">
+        <img src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/ollama.png" width="48" height="48" alt="Ollama"/>
+        <br/>Ollama
+      </a>
+    </td>
+    <td align="center" width="16%">
+      <a href="/docs/all-features.md#ai" title="Web interface for Ollama LLM management">
+        <img src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/open-webui.png" width="48" height="48" alt="Open WebUI"/>
+        <br/>Open WebUI
+      </a>
+    </td>
+    <td align="center" width="16%">
       <a href="/docs/all-features.md#core-services" title="Implementation of the SSH protocol">
         <img src="https://cdn.jsdelivr.net/gh/selfhst/icons/webp/openssh.webp" width="48" height="48" alt="OpenSSH"/>
         <br/>OpenSSH
       </a>
     </td>
+  </tr>
+  <tr>
     <td align="center" width="16%">
       <a href="/docs/all-features.md#deprecated-services" title="The Ultimate HTML5 Internet Radio Player">
         <img src="https://prahec.com/projects/pawtunes/demo/assets/img/apple-touch-icon.png" width="48" height="48" alt="Pawtunes"/>
@@ -227,8 +247,6 @@ All Available homelab features :
         <br/>Radio
       </a>
     </td>
-  </tr>
-  <tr>
     <td align="center" width="16%">
       <a href="/docs/all-features.md#essentials" title="Sample podman application with hardening options.">
         <img src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/podman.png" width="48" height="48" alt="Sample Podman application"/>
@@ -247,6 +265,8 @@ All Available homelab features :
         <br/>Step CA
       </a>
     </td>
+  </tr>
+  <tr>
     <td align="center" width="16%">
       <a href="/docs/all-features.md#core-services" title="Node agent for Tailscale, a mesh VPN built on WireGuard">
         <img src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/tailscale.png" width="48" height="48" alt="Tailscale"/>
@@ -265,8 +285,6 @@ All Available homelab features :
         <br/>VictoriaLogs
       </a>
     </td>
-  </tr>
-  <tr>
     <td align="center" width="16%">
       <a href="/docs/all-features.md#system-health" title="Fast, cost-effective and scalable time series database, long-term remote storage for Prometheus">
         <img src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/victoriametrics.png" width="48" height="48" alt="Victoriametrics"/>
@@ -285,9 +303,6 @@ All Available homelab features :
         <br/>ZITADEL
       </a>
     </td>
-    <td width="16%"></td>
-    <td width="16%"></td>
-    <td width="16%"></td>
   </tr>
 </table>
 
