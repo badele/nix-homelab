@@ -51,7 +51,24 @@ in
 
   # # NOTE: By default all programs enabled for the all shells
   programs = {
-    starship.enable = true; # Terminal prompt
+    # Terminal prompt
+    starship = {
+      enable = true;
+      # Current Kubernetes context always shown (not only in k8s folders), to
+      # know which cluster kubectl / k9s / helm will hit (docs/K3S-ACCESS.md)
+      settings.kubernetes = {
+        disabled = false;
+        format = "[⎈ $context( \\($namespace\\))]($style) ";
+        style = "bold blue";
+        contexts = [
+          {
+            # exposed cluster: red
+            context_pattern = "k3s-pub.*";
+            style = "bold red";
+          }
+        ];
+      };
+    };
     home-manager.enable = true;
     git.enable = true;
     nix-index.enable = true; # command not found and nix-locate

@@ -52,18 +52,21 @@ in
                 subvolumes = {
                   "@root" = {
                     mountpoint = "/";
-                    mountOptions = [ ];
+                    # Compression is a filesystem-wide option set by the first mount
+                    # (/): it must be here, the options of the other subvolumes are
+                    # ignored. zstd:1 = fast, already most of the gain.
+                    mountOptions = [ "compress=zstd:1" ];
                   };
                   "@nix" = {
                     mountpoint = "/nix";
                     mountOptions = [
-                      "compress=zstd"
+                      "compress=zstd:1"
                       "noatime"
                     ];
                   };
                   "@home" = {
                     mountpoint = "/home";
-                    mountOptions = [ "compress=zstd" ];
+                    mountOptions = [ "compress=zstd:1" ];
                   };
                 };
               };

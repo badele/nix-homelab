@@ -18,6 +18,10 @@ docs/imgs/logo.ans
 *.tfstate.backup
 *.tfstate.lock.info
 .terraform-deploy-key
+# OpenTofu (infra/tofu): providers come from nix, plans are temporary.
+# terraform.tfstate is encrypted by OpenTofu and committed.
+.terraform.lock.hcl
+tfplan
 
 # terranix
 config.tf.json

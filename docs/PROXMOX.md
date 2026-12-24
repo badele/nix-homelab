@@ -422,11 +422,10 @@ just pve-configure <nœud> --tags tofu
 
 Lire le token : `sops -d --extract '["tofu_api_token"]' infra/proxmox/nodes/<nœud>/secrets.sops.yaml`.
 
-## Étapes suivantes (non implémentées)
+## Étapes suivantes
 
-- **OpenTofu** (provider `bpg/proxmox`) : configuration du nœud par l'API
-  (dépôts, pare-feu, envoi des métriques, correspondance PCI du GPU), templates
-  de VM (NixOS via `nixos-generators`, Debian cloud-init), VM/LXC avec leur tag
-  VLAN, VM ollama avec le GPU.
-- Remplacement du dossier `terraform/` actuel (son `terraform.tfstate` est
-  commité, à sortir du repo).
+- **VM NixOS** (OpenTofu + clan) : [PROXMOX-VM.md](./PROXMOX-VM.md).
+- Non implémenté : configuration du nœud par l'API avec OpenTofu (dépôts,
+  pare-feu, envoi des métriques, correspondance PCI du GPU), LXC `dns-01`, VM
+  `gpu-01` avec le GPU, remplacement du dossier `terraform/` actuel (son
+  `terraform.tfstate` est commité, à sortir du repo).

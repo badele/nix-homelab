@@ -110,11 +110,17 @@ in
         # }
 
         # Load some files if exists
-        test -d "~/.kube" && export KUBECONFIG=$(ls -1 ~/.kube/*.yml | tr " " ":") # Kubernetes contexts
         test -f ~/.nix-profile/etc/grc.zsh  && source ~/.nix-profile/etc/grc.zsh
       '';
 
       initContent = ''
+        # Kubernetes contexts: one kubeconfig per cluster in ~/.kube/<cluster>.yml
+        # (docs/K3S-ACCESS.md). In .zshrc, not .zprofile: every interactive
+        # shell gets it, and a new kubeconfig is seen by the next shell.
+        if ls ~/.kube/*.yml >/dev/null 2>&1; then
+          export KUBECONFIG=$(ls -1 ~/.kube/*.yml | paste -sd: -)
+        fi
+
         ##############################################################################
         # keys binding
         ##############################################################################

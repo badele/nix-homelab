@@ -84,6 +84,7 @@
               p.hetznercloud_hcloud
               p.hashicorp_local
               p.hashicorp_null
+              p.bpg_proxmox # infra/tofu/proxmox
             ]
           ))
 

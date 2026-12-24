@@ -120,6 +120,17 @@ just doc-update
     </tr>
     <tr>
       <td align="center">
+        <img src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/k3s.png" width="48" height="48" alt="k3s"/>
+      </td>
+      <td>
+        <a href="/docs/features/k3s.md">k3s 📚</a>
+      </td>
+      <td>nixos</td>
+      <td>1.36.7+k3s1</td>
+      <td>Lightweight Kubernetes (single-node cluster)</td>
+    </tr>
+    <tr>
+      <td align="center">
         <img src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/mikrotik.png" width="48" height="48" alt="MikroTik"/>
       </td>
       <td>
