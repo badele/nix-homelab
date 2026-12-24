@@ -1,0 +1,117 @@
+# Bootstrap of the OpenTofu access: role, user, ACL and API token. The token
+# secret is shown only once by Proxmox: it is stored right away in sops.
+
+- name: Read roles, users and ACLs
+  ansible.builtin.command: "pveum {{ item }} list --output-format json"
+  loop: [role, user, acl]
+  register: pve_lists
+  changed_when: false
+  check_mode: false
+
+- name: Index current state
+  ansible.builtin.set_fact:
+    pve_roles: "{{ pve_lists.results[0].stdout | from_json | items2dict(key_name='roleid', value_name='privs') }}"
+    pve_users: "{{ pve_lists.results[1].stdout | from_json | map(attribute='userid') | list }}"
+    pve_acls: "{{ pve_lists.results[2].stdout | from_json }}"
+
+- name: Create or update the OpenTofu role
+  vars:
+    current: "{{ (pve_roles[tofu_role] | default('', true)).split(',') | select | sort }}"
+    wanted: "{{ tofu_privileges | sort }}"
+  ansible.builtin.command: >-
+    pveum role {{ 'modify' if tofu_role in pve_roles else 'add' }} {{ tofu_role }}
+    --privs {{ tofu_privileges | join(',') }}
+  when: current != wanted
+
+- name: Create the OpenTofu user
+  ansible.builtin.command: >-
+    pveum user add {{ tofu_user }} --comment "OpenTofu (managed by Ansible)"
+  when: tofu_user not in pve_users
+
+- name: Grant the role on /
+  ansible.builtin.command: >-
+    pveum acl modify / --users {{ tofu_user }} --roles {{ tofu_role }} --propagate 1
+  when: >-
+    pve_acls | selectattr('path', 'equalto', '/')
+             | selectattr('ugid', 'equalto', tofu_user)
+             | selectattr('roleid', 'equalto', tofu_role)
+             | list | length == 0
+
+- name: Read the user tokens
+  ansible.builtin.command: "pveum user token list {{ tofu_user }} --output-format json"
+  register: tofu_tokens
+  changed_when: false
+  check_mode: false
+  failed_when: false
+
+- name: Read the stored token secret (sops, admin machine)
+  ansible.builtin.command:
+    argv: [sops, --decrypt, --extract, '["{{ tofu_secrets_key }}"]', "{{ tofu_secrets_file }}"]
+  delegate_to: localhost
+  become: false
+  register: tofu_stored
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  no_log: true
+
+- name: Compute token state
+  ansible.builtin.set_fact:
+    tofu_token_exists: >-
+      {{ tofu_tokens.rc == 0 and
+         (tofu_tokens.stdout | from_json | selectattr('tokenid', 'equalto', tofu_token_name) | list | length > 0) }}
+    tofu_token_stored: "{{ tofu_stored.rc == 0 and tofu_stored.stdout | length > 0 }}"
+
+- name: Token exists but its secret is lost
+  ansible.builtin.fail:
+    msg: >-
+      Token {{ tofu_user }}!{{ tofu_token_name }} exists but {{ tofu_secrets_key }} is missing from
+      {{ tofu_secrets_file }}. Proxmox cannot show the secret again: remove the token
+      (ssh root@{{ ansible_host }} pveum user token remove {{ tofu_user }} {{ tofu_token_name }}) and rerun.
+  when: tofu_token_exists and not tofu_token_stored
+
+- name: Create the API token
+  ansible.builtin.command: >-
+    pveum user token add {{ tofu_user }} {{ tofu_token_name }}
+    --privsep 0 --comment "OpenTofu (managed by Ansible)" --output-format json
+  register: tofu_new_token
+  when: not tofu_token_exists
+  no_log: true
+
+- name: Store the token secret in sops
+  vars:
+    token: "{{ tofu_new_token.stdout | from_json }}"
+  ansible.builtin.command:
+    argv:
+      - sops
+      - set
+      - "{{ tofu_secrets_file }}"
+      - '["{{ tofu_secrets_key }}"]'
+      - "{{ (token['full-tokenid'] ~ '=' ~ token['value']) | to_json }}"
+  delegate_to: localhost
+  become: false
+  when: tofu_new_token is changed
+  no_log: true
+
+- name: Read the token for the check
+  ansible.builtin.command:
+    argv: [sops, --decrypt, --extract, '["{{ tofu_secrets_key }}"]', "{{ tofu_secrets_file }}"]
+  delegate_to: localhost
+  become: false
+  register: tofu_check_token
+  changed_when: false
+  check_mode: false
+  no_log: true
+  when: not ansible_check_mode
+
+- name: Check that the token opens the API
+  ansible.builtin.uri:
+    url: "https://{{ ansible_host }}:8006/api2/json/nodes"
+    headers:
+      Authorization: "PVEAPIToken={{ tofu_check_token.stdout }}"
+    validate_certs: false # self-signed certificate of the node
+  delegate_to: localhost
+  become: false
+  check_mode: false
+  no_log: true
+  when: not ansible_check_mode

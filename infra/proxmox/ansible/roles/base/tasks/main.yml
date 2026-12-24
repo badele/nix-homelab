@@ -1,0 +1,35 @@
+- name: Install base packages
+  ansible.builtin.apt:
+    name: "{{ pve_base_packages }}"
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Enable disk monitoring (smartd)
+  ansible.builtin.systemd_service:
+    name: smartmontools
+    enabled: true
+    state: started
+
+- name: Cap the ZFS ARC
+  ansible.builtin.copy:
+    dest: /etc/modprobe.d/zfs.conf
+    content: |
+      # Managed by Ansible (infra/proxmox/ansible)
+      options zfs zfs_arc_max={{ pve_zfs_arc_max }}
+    owner: root
+    group: root
+    mode: "0644"
+  when: pve_zfs_arc_max is not none
+  notify: Refresh initramfs
+
+- name: Apply the ARC cap without reboot
+  ansible.builtin.shell: |
+    current=$(cat /sys/module/zfs/parameters/zfs_arc_max)
+    if [ "$current" != "{{ pve_zfs_arc_max }}" ]; then
+      echo "{{ pve_zfs_arc_max }}" > /sys/module/zfs/parameters/zfs_arc_max
+      echo changed
+    fi
+  register: arc_live
+  changed_when: "'changed' in arc_live.stdout"
+  when: pve_zfs_arc_max is not none

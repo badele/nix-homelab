@@ -52,6 +52,175 @@ SSHPASS := "nixosusb"
     clan vars get {{HOST}} {{VARNAME}}
 
 ###############################################################################
+# Proxmox
+###############################################################################
+
+# Set (sops-encrypted) the root password of NODE (password + hash) for the Proxmox auto-installer
+# Leave the prompt empty to generate a random password.
+[group('proxmox')]
+pve-set-root-password NODE:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    secrets="infra/proxmox/nodes/{{NODE}}/secrets.sops.yaml"
+    [ -d "$(dirname "$secrets")" ] || { echo "error: infra/proxmox/nodes/{{NODE}}/ not found" >&2; exit 1; }
+
+    read -rsp "Root password for {{NODE}} (empty = generate): " pw; echo
+    if [ -z "$pw" ]; then
+      pw="$(openssl rand -base64 24 | tr -d '/+=' | cut -c1-24)"
+      echo "Generated password (also stored in $secrets)."
+    else
+      read -rsp "Confirm: " pw2; echo
+      [ "$pw" = "$pw2" ] || { echo "error: passwords do not match" >&2; exit 1; }
+    fi
+    hash="$(printf '%s' "$pw" | openssl passwd -6 -stdin)"
+
+    if [ -f "$secrets" ]; then
+      # Update only these keys: keep the others (e.g. tofu_api_token, written by Ansible)
+      json() { jq -Rn --arg v "$1" '$v'; }
+      sops set "$secrets" '["root_password"]' "$(json "$pw")"
+      sops set "$secrets" '["root_password_hash"]' "$(json "$hash")"
+    else
+      # YAML single-quoted strings: escape ' as ''
+      q() { printf "'%s'" "${1//\'/\'\'}"; }
+      printf 'root_password: %s\nroot_password_hash: %s\n' "$(q "$pw")" "$(q "$hash")" \
+        | sops --encrypt --filename-override "$secrets" \
+            --input-type yaml --output-type yaml /dev/stdin \
+        > "$secrets"
+    fi
+    echo "$secrets updated (show it with: just pve-decrypt {{NODE}})"
+
+# Show the decrypted secrets of NODE
+[group('proxmox')]
+@pve-decrypt NODE:
+    sops --decrypt infra/proxmox/nodes/{{NODE}}/secrets.sops.yaml
+
+# Edit the secrets of NODE (decrypted in $EDITOR, re-encrypted on save)
+[group('proxmox')]
+@pve-edit-secrets NODE:
+    sops infra/proxmox/nodes/{{NODE}}/secrets.sops.yaml
+
+# Build an unattended Proxmox VE ISO for NODE from the official ISO
+[group('proxmox')]
+pve-iso NODE ISO:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    src="infra/proxmox/nodes/{{NODE}}"
+    iso="$(realpath "{{ISO}}")"
+    out="$PWD/infra/proxmox/build"
+    mkdir -p "$out"
+    work="$(mktemp -d)"
+    trap 'rm -rf "$work"' EXIT
+
+    # Render answer.toml (secret lives only in the temp dir)
+    secrets="$src/secrets.sops.yaml"
+    [ -f "$secrets" ] || { echo "error: $secrets not found, run: just pve-set-root-password {{NODE}}" >&2; exit 1; }
+    hash="$(sops --decrypt --extract '["root_password_hash"]' "$secrets")"
+    sed "s|@ROOT_PASSWORD_HASH@|${hash}|" "$src/answer.toml.tmpl" > "$work/answer.toml"
+    cp "$src/first-boot.sh" "$work/first-boot.sh"
+
+    podman run --rm \
+      -v "$work:/work:Z" -v "$iso:/iso/proxmox-ve.iso:ro,Z" -v "$out:/out:Z" \
+      docker.io/library/debian:trixie bash -euc '
+        apt-get update -qq && apt-get install -y -qq curl ca-certificates >/dev/null
+        curl -fsSL -o /usr/share/keyrings/proxmox-archive-keyring.gpg \
+          https://enterprise.proxmox.com/debian/proxmox-archive-keyring-trixie.gpg
+        printf "Types: deb\nURIs: http://download.proxmox.com/debian/pve\nSuites: trixie\nComponents: pve-no-subscription\nSigned-By: /usr/share/keyrings/proxmox-archive-keyring.gpg\n" \
+          > /etc/apt/sources.list.d/pve.sources
+        apt-get update -qq && apt-get install -y -qq proxmox-auto-install-assistant xorriso >/dev/null
+        proxmox-auto-install-assistant validate-answer /work/answer.toml
+        proxmox-auto-install-assistant prepare-iso /iso/proxmox-ve.iso \
+          --fetch-from iso \
+          --answer-file /work/answer.toml \
+          --on-first-boot /work/first-boot.sh \
+          --output /out/proxmox-ve-auto-{{NODE}}.iso
+      '
+    echo "ISO: $out/proxmox-ve-auto-{{NODE}}.iso (contains the root hash: keep the USB key safe)"
+
+# Register the USB key allowed to be overwritten by pve-usb-write (stable /dev/disk/by-id name)
+[group('proxmox')]
+pve-usb-register:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd /dev/disk/by-id
+    lsblk --nodeps --output NAME,TRAN,SIZE,MODEL | grep -E 'NAME|usb'
+    select key in $(ls usb-* | grep -v part); do
+      echo "$key" > "{{justfile_directory()}}/infra/proxmox/.usbkey-id"
+      echo "Registered: $key"
+      break
+    done
+
+# Write the unattended ISO of NODE to the registered USB key (see pve-usb-register)
+[group('proxmox')]
+pve-usb-write NODE:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    iso="infra/proxmox/build/proxmox-ve-auto-{{NODE}}.iso"
+    idfile="infra/proxmox/.usbkey-id"
+    [ -f "$iso" ] || { echo "error: $iso not found, run: just pve-iso {{NODE}} <iso>" >&2; exit 1; }
+    [ -f "$idfile" ] || { echo "error: no registered key, run: just pve-usb-register" >&2; exit 1; }
+    id="$(cat "$idfile")"
+    link="/dev/disk/by-id/$id"
+    [ -e "$link" ] || { echo "error: registered key not plugged in ($id)" >&2; exit 1; }
+    dev="$(readlink -f "$link")"
+
+    # Safety checks: whole disk, USB transport, removable, not a system disk
+    [ "$(lsblk -dno TYPE "$dev")" = "disk" ] || { echo "error: $dev is not a whole disk" >&2; exit 1; }
+    [ "$(lsblk -dno TRAN "$dev" | xargs)" = "usb" ] || { echo "error: $dev is not a USB device" >&2; exit 1; }
+    [ "$(lsblk -dno RM "$dev" | xargs)" = "1" ] || { echo "error: $dev is not removable" >&2; exit 1; }
+    if lsblk -no MOUNTPOINTS "$dev" | grep -qE '^/(boot|home|nix)?$'; then
+      echo "error: $dev holds a system mount point" >&2; exit 1
+    fi
+
+    echo "ISO : $iso ($(du -h "$iso" | cut -f1))"
+    echo "Key : $id"
+    lsblk -o NAME,SIZE,MODEL,MOUNTPOINTS "$dev"
+    echo "ALL DATA ON $dev WILL BE ERASED."
+    read -rp "Type the node name ({{NODE}}) to confirm: " answer
+    [ "$answer" = "{{NODE}}" ] || { echo "aborted" >&2; exit 1; }
+
+    # Unmount any mounted partition of the key
+    lsblk -lnpo NAME,MOUNTPOINTS "$dev" | awk 'NF>1 {print $1}' | xargs -r -n1 sudo umount
+    sudo dd if="$iso" of="$dev" bs=4M status=progress oflag=sync conv=fsync
+    sync
+    echo "Done: $id is ready to boot {{NODE}}."
+
+# Test the unattended ISO of NODE in a local QEMU VM (NVMe disk + node MAC)
+[group('proxmox')]
+pve-iso-test NODE MAC="4c:ea:41:6a:9a:d1":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    build="infra/proxmox/build"
+    # Bootstrap IP of the node (from answer.toml.tmpl), reproduced by QEMU's NAT network
+    ip="$(sed -n 's|^cidr *= *"\([0-9.]*\)/.*|\1|p' infra/proxmox/nodes/{{NODE}}/answer.toml.tmpl)"
+    echo "VM: https://127.0.0.1:8006  |  ssh -p 2222 root@127.0.0.1   (guest $ip)"
+    [ -f "$build/{{NODE}}-test.qcow2" ] || nix shell nixpkgs#qemu -c qemu-img create -f qcow2 "$build/{{NODE}}-test.qcow2" 64G
+    nix shell nixpkgs#qemu -c bash -c '
+      share="$(dirname "$(readlink -f "$(command -v qemu-system-x86_64)")")/../share/qemu"
+      # UEFI firmware goes in pflash (code read-only + writable copy of the NVRAM vars)
+      vars='"$build/{{NODE}}-test-vars.fd"'
+      [ -f "$vars" ] || install -m 0644 "$share/edk2-i386-vars.fd" "$vars"
+      qemu-system-x86_64 -machine q35 -enable-kvm -cpu host -smp 4 -m 8192 \
+        -drive if=pflash,format=raw,readonly=on,file="$share/edk2-x86_64-code.fd" \
+        -drive if=pflash,format=raw,file="$vars" \
+        -drive file='"$build/{{NODE}}-test.qcow2"',if=none,id=nvm -device nvme,serial=pvetest,drive=nvm \
+        -cdrom '"$build/proxmox-ve-auto-{{NODE}}.iso"' -boot once=d \
+        -netdev user,id=n0,net=192.168.254.0/24,host=192.168.254.254,dns=192.168.254.1,hostfwd=tcp:127.0.0.1:8006-'"$ip"':8006,hostfwd=tcp:127.0.0.1:2222-'"$ip"':22 \
+        -device virtio-net-pci,netdev=n0,mac={{MAC}}
+    '
+
+# Configure Proxmox NODE with Ansible (packages, smartd, ZFS ARC, OpenTofu token, GPU)
+# Dry run first: just pve-configure pve-01 --check --diff
+[group('proxmox')]
+pve-configure NODE *ARGS:
+    cd infra/proxmox/ansible && ansible-playbook site.yml --limit {{NODE}} {{ARGS}}
+
+# Upgrade Proxmox NODE (apt dist-upgrade) and reboot it if needed (stops its VMs)
+# No reboot: just pve-upgrade <node> -e pve_upgrade_reboot=false
+[group('proxmox')]
+pve-upgrade NODE *ARGS:
+    cd infra/proxmox/ansible && ansible-playbook site.yml --limit {{NODE}} --tags upgrade {{ARGS}}
+
+###############################################################################
 # Hetzner
 ###############################################################################
 

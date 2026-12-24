@@ -1,106 +1,14 @@
+# sops rules for secrets that are NOT managed by clan.
+# clan vars (vars/, sops/) manage their own recipients and do not use this file.
+#
+# The admin key is the same as clan's (sops/users/badele/key.json):
+# a single age private key in ~/.config/sops/age/keys.txt decrypts both.
 keys:
-  # Users
-  - &users: # nix-shell -p age --run 'age-keygen'
-    - &badele age15js628ku59g94njn0vup20r4xx34guesgsj5dqsken5hma2zqg2szjed66
-    - &demo age1x703g2zquc2uv5lzz79rvj3m9g868wft6lp8g5sp9qsnaa3ld5esas4nqk
-  # Hosts
-  - &hosts: # just nixos-init-host <HOST>
-    - &rpi40 age152ud7upe5xylsvf7kkfpdz6x99r6hcmkam8gwntfdv0px70f0u0sqzc8qe
-    - &sadhome age1qfarvkm9ejyfu785vmawj5vve3uffsh7r78pef4ec3njl9vfgs2sx3524g
-    - &sam age1x363tjjzx6j77j3m4zynkjgyj38qcyf4wah5mc8mtjt5yt6zvgxqr3z7px
-    - &bootstore age1ejza6f2xzycq7jj2eu8fyg5vjdctljttm67mfteyd4k7wzvdyc8s7sc8jh
-    - &badxps age1w9v05mvydywp39cq8tmgxjh8yc2w86qpp9aa4zt9ukf0qq8n5y4s5tkn7z
-    - &b4d14 age1r7d0v4nudrv9wy7rvh784lnmzspm24uja6c6hrhhwjy7qf4e5d5q04gf3x
-    - &srvhoma age1jldv57mqz6ahwcm62efelumv22ngyvxjff8736shx9kycu9z7a4q7a3xdl
-    - &demovm age1j9szuan8nt709ewa5f6vlkhde0zg2kmlfccqarfu74dhg2a5h3jsrhxg2g
-    - &cab1e age1fpyvd9wkx9u07w8jnzwnpl50ntekfulkcrxqu6gywcuwcu5nuduqmwp9ms
-    - &hype10 age1atc7mzjz8k58l7wh5na8d9k5y5fl5qf75m5dtl53l6wvwmrr7pvqxchgtf
+  - &badele age15js628ku59g94njn0vup20r4xx34guesgsj5dqsken5hma2zqg2szjed66
 
 creation_rules:
-  - path_regex: configuration/users/badele/secrets.yml$
+  # Proxmox VE (non-NixOS) secrets, one file per node: root password hash…
+  - path_regex: infra/proxmox/nodes/[^/]+/secrets\.sops\.yaml$
     key_groups:
       - age:
           - *badele
-          - *badxps
-          - *b4d14
-
-  - path_regex: configuration/hosts/secrets.yml$
-    key_groups:
-      - age:
-          - *badele
-          - *badxps
-          - *bootstore
-          - *rpi40
-          - *sadhome
-          - *sam
-          - *b4d14
-          - *srvhoma
-          - *cab1e
-          - *hype10 
-
-  - path_regex: configuration/hosts/rpi40/secrets.yml$
-    key_groups:
-      - age:
-          - *badele
-          - *rpi40
-
-  - path_regex: configuration/hosts/bootstore/secrets.yml$
-    key_groups:
-      - age:
-          - *badele
-          - *bootstore
-
-  - path_regex: configuration/hosts/sadhome/secrets.yml$
-    key_groups:
-      - age:
-          - *badele
-          - *sadhome
-
-  - path_regex: configuration/hosts/sam.yml$
-    key_groups:
-      - age:
-          - *badele
-          - *sam
-
-  - path_regex: configuration/hosts/badxps/secrets.yml$
-    key_groups:
-      - age:
-          - *badele
-          - *badxps
-
-  - path_regex: configuration/hosts/b4d14/secrets.yml$
-    key_groups:
-      - age:
-          - *badele
-          - *b4d14
-
-  - path_regex: configuration/hosts/srvhoma/secrets.yml$
-    key_groups:
-      - age:
-          - *badele
-          - *srvhoma
-  
-  - path_regex: configuration/hosts/hype10/secrets.yml$
-    key_groups:
-      - age:
-          - *badele
-          - *hype10
-
-  # Tempory test credential before encryption
-  - path_regex: configuration/hosts/demovm/secrets.tmp$
-    key_groups:
-      - age:
-          - *demo
-          - *demovm
-
-  - path_regex: configuration/hosts/demovm/secrets.yml$
-    key_groups:
-      - age:
-          - *demo
-          - *demovm
-
-  - path_regex: configuration/hosts/cab1e/secrets.yml$
-    key_groups:
-      - age:
-          - *badele
-          - *cab1e

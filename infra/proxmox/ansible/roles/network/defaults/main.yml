@@ -1,0 +1,15 @@
+# NIC carrying all VLANs (renamed by the .link file written by first-boot.sh)
+pve_trunk: trunk
+
+# One Linux bridge per VLAN: br-<name>. vlan: null = untagged traffic of the
+# trunk. Only give an address where the host must be reachable (mgmt): an IP
+# on dmz/iot would expose the Proxmox UI and SSH there.
+pve_bridges: {}
+
+# Seconds before the previous config is restored if Ansible cannot reconnect
+pve_network_rollback_delay: 180
+
+# The homelab is IPv4 only. Without this, every bridge (even without IPv4
+# address) gets an IPv6 link-local address, and SSH / the Proxmox UI (which
+# listen on ::) become reachable from dmz/iot. lo keeps ::1.
+pve_disable_ipv6: true

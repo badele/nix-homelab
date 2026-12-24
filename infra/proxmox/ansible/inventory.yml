@@ -1,0 +1,5 @@
+# Proxmox nodes. Addresses are the management IP (VLAN 240) set by first-boot.sh.
+pve:
+  hosts:
+    pve-01:
+      ansible_host: 192.168.240.16

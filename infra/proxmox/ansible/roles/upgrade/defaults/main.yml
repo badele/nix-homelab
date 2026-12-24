@@ -1,0 +1,3 @@
+# Reboot when the upgrade needs it (new kernel, /var/run/reboot-required).
+# Rebooting the hypervisor stops its VMs: disable with -e pve_upgrade_reboot=false
+pve_upgrade_reboot: true
