@@ -160,6 +160,12 @@ All Available homelab features :
       </a>
     </td>
     <td align="center" width="16%">
+      <a href="/docs/all-features.md#core-services" title="Lightweight Kubernetes (single-node cluster)">
+        <img src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/k3s.png" width="48" height="48" alt="k3s"/>
+        <br/>k3s
+      </a>
+    </td>
+    <td align="center" width="16%">
       <a href="/docs/all-features.md#deprecated-services" title="Simple, secure and fast identity management platform">
         <img src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/kanidm.png" width="48" height="48" alt="Kanidm"/>
         <br/>Kanidm
@@ -183,14 +189,14 @@ All Available homelab features :
         <br/>MikroTik
       </a>
     </td>
+  </tr>
+  <tr>
     <td align="center" width="16%">
       <a href="/docs/all-features.md#essentials" title="Minimalist and opinionated feed reader">
         <img src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/miniflux.png" width="48" height="48" alt="Miniflux"/>
         <br/>Miniflux
       </a>
     </td>
-  </tr>
-  <tr>
     <td align="center" width="16%">
       <a href="/docs/all-features.md#core-services" title="WireGuard-based private mesh network with access controls">
         <img src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/netbird.png" width="48" height="48" alt="NetBird"/>
@@ -221,14 +227,14 @@ All Available homelab features :
         <br/>Open WebUI
       </a>
     </td>
+  </tr>
+  <tr>
     <td align="center" width="16%">
       <a href="/docs/all-features.md#core-services" title="Implementation of the SSH protocol">
         <img src="https://cdn.jsdelivr.net/gh/selfhst/icons/webp/openssh.webp" width="48" height="48" alt="OpenSSH"/>
         <br/>OpenSSH
       </a>
     </td>
-  </tr>
-  <tr>
     <td align="center" width="16%">
       <a href="/docs/all-features.md#deprecated-services" title="The Ultimate HTML5 Internet Radio Player">
         <img src="https://prahec.com/projects/pawtunes/demo/assets/img/apple-touch-icon.png" width="48" height="48" alt="Pawtunes"/>
@@ -259,14 +265,14 @@ All Available homelab features :
         <br/>Shaarli
       </a>
     </td>
+  </tr>
+  <tr>
     <td align="center" width="16%">
       <a href="/docs/all-features.md#deprecated-services" title="Private certificate authority (X.509 & SSH) & ACME server for secure automated certificate management, so you can use TLS everywhere & SSO for SSH">
         <img src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/step-ca.png" width="48" height="48" alt="Step CA"/>
         <br/>Step CA
       </a>
     </td>
-  </tr>
-  <tr>
     <td align="center" width="16%">
       <a href="/docs/all-features.md#core-services" title="Node agent for Tailscale, a mesh VPN built on WireGuard">
         <img src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/tailscale.png" width="48" height="48" alt="Tailscale"/>
@@ -297,12 +303,19 @@ All Available homelab features :
         <br/>Wastebin
       </a>
     </td>
+  </tr>
+  <tr>
     <td align="center" width="16%">
       <a href="/docs/all-features.md#core-services" title="Identity and access management platform">
         <img src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/zitadel.png" width="48" height="48" alt="ZITADEL"/>
         <br/>ZITADEL
       </a>
     </td>
+    <td width="16%"></td>
+    <td width="16%"></td>
+    <td width="16%"></td>
+    <td width="16%"></td>
+    <td width="16%"></td>
   </tr>
 </table>
 
@@ -371,7 +384,12 @@ My main desktop workstation for daily development and productivity.
 
 #### All Hosts
 
-Complete list of hosts in the homelab (auto-generated with `just doc-update`):
+Where a host's configuration lives depends on the tool that manages it.
+**`machines/` is reserved to clan**: clan declares a machine for every
+directory under `machines/`, so hosts managed by other tools live elsewhere
+(see [INFRA.md](./INFRA.md), « Où vit la configuration d'une machine »).
+
+List maintained by hand:
 
 [comment]: (>>HOSTS)
 
@@ -381,74 +399,94 @@ Complete list of hosts in the homelab (auto-generated with `just doc-update`):
         <th>Name</th>
         <th>OS</th>
         <th>Description</th>
-    </tr><tr>
-            <td><a href="./docs/hosts/box.md"><img width="32" src="https://logos-marques.com/wp-content/uploads/2022/03/SFR-Logo-1994.png"></a></td>
-            <td><a href="./docs/hosts/box.md">box</a>&nbsp;(192.168.0.1)</td>
-            <td>Sagem</td>
-            <td>SFR internet box</td>
-        </tr><tr>
-            <td><a href="./docs/hosts/router-living.md"><img width="32" src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/mikrotik.png"></a></td>
-            <td><a href="./docs/hosts/router-living.md">router-living</a>&nbsp;(192.168.254.254)</td>
-            <td>MikroTik</td>
-            <td>Livingroom mikrotik router</td>
-        </tr><tr>
-            <td><a href="./docs/hosts/router-ladbedroom.md"><img width="32" src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/mikrotik.png"></a></td>
-            <td><a href="./docs/hosts/router-ladbedroom.md">router-ladbedroom</a>&nbsp;(192.168.254.253)</td>
-            <td>MikroTik</td>
-            <td>Bedroom mikrotik router</td>
-        </tr><tr>
-            <td><a href="./docs/hosts/router-homeoffice.md"><img width="32" src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/mikrotik.png"></a></td>
-            <td><a href="./docs/hosts/router-homeoffice.md">router-homeoffice</a>&nbsp;(192.168.254.252)</td>
-            <td>MikroTik</td>
-            <td>Office mikrotik router</td>
-        </tr><tr>
-            <td><a href="./docs/hosts/sadhome.md"><img width="32" src="https://distrosea.com/distro-icons/nixos.svg"></a></td>
-            <td><a href="./docs/hosts/sadhome.md">sadhome</a>&nbsp;(192.168.254.200)</td>
-            <td>NixOS</td>
-            <td>Stephanie's laptop</td>
-        </tr><tr>
-            <td><a href="./docs/hosts/rpi40.md"><img width="32" src="https://distrosea.com/distro-icons/nixos.svg"></a></td>
-            <td><a href="./docs/hosts/rpi40.md">rpi40</a>&nbsp;(192.168.254.101)</td>
-            <td>NixOS</td>
-            <td>The RPI 4 server</td>
-        </tr><tr>
-            <td><a href="./docs/hosts/bootstore.md"><img width="32" src="https://distrosea.com/distro-icons/nixos.svg"></a></td>
-            <td><a href="./docs/hosts/bootstore.md">bootstore</a>&nbsp;(192.168.254.100)</td>
-            <td>NixOS</td>
-            <td>HP Microserver N40L server</td>
-        </tr><tr>
-            <td><a href="./docs/hosts/b4d14.md"><img width="32" src="https://distrosea.com/distro-icons/nixos.svg"></a></td>
-            <td><a href="./docs/hosts/b4d14.md">b4d14</a>&nbsp;(192.168.254.124)</td>
-            <td>NixOS</td>
-            <td>Dell XPS 9560 Latop</td>
-        </tr><tr>
-            <td><a href="./docs/hosts/badxps.md"><img width="32" src="https://distrosea.com/distro-icons/nixos.svg"></a></td>
-            <td><a href="./docs/hosts/badxps.md">badxps</a>&nbsp;(192.168.254.114)</td>
-            <td>NixOS</td>
-            <td>Dell XPS 9570 Latop</td>
-        </tr><tr>
-            <td><img width="32" src="https://cdn.icon-icons.com/icons2/2699/PNG/512/qemu_logo_icon_169821.png"></td>
-            <td>vm-test&nbsp;(127.0.0.1)</td>
-            <td>NixOS</td>
-            <td>qemu VM (SSH on port 2222)</td>
-        </tr><tr>
-            <td><img width="32" src="https://distrosea.com/distro-icons/nixos.svg"></td>
-            <td>cab1e&nbsp;(84.234.31.97)</td>
-            <td>NixOS</td>
-            <td>Wireguard VPN anonymizer server</td>
-        </tr>
-        <tr>
-            <td><a href="./machines/houston/README.md"><img width="32" src="https://distrosea.com/distro-icons/nixos.svg"></a></td>
-            <td><a href="./machines/houston/README.md">houston</a>&nbsp;(91.99.130.127)</td>
-            <td>NixOS</td>
-            <td>Main public server</td>
-        </tr>
-        <tr>
-            <td><a href="./machines/gagarin//README.md"><img width="32" src="https://distrosea.com/distro-icons/nixos.svg"></a></td>
-            <td><a href="./machines/gagarin/README.md">gagarin</a>&nbsp;(192.168.254.147)</td>
-            <td>NixOS</td>
-            <td>My main desktop workstation</td>
-        </tr>
+    </tr>
+    <tr>
+        <th colspan="4" align="left">NixOS, managed by clan — <code>machines/&lt;name&gt;/</code></th>
+    </tr>
+    <tr>
+        <td><a href="./machines/constellation/"><img width="32" src="https://distrosea.com/distro-icons/nixos.svg"></a></td>
+        <td><a href="./machines/constellation/">constellation</a>&nbsp;(192.168.244.1)</td>
+        <td>NixOS</td>
+        <td>Private server (DNS, dashboards, monitoring)</td>
+    </tr>
+    <tr>
+        <td><a href="./machines/k3s-priv-01/README.md"><img width="32" src="https://distrosea.com/distro-icons/nixos.svg"></a></td>
+        <td><a href="./machines/k3s-priv-01/README.md">k3s-priv-01</a>&nbsp;(192.168.244.48)</td>
+        <td>NixOS</td>
+        <td>Private k3s cluster (VM on pve-01, created by OpenTofu)</td>
+    </tr>
+    <tr>
+        <td><a href="./machines/s3-01/README.md"><img width="32" src="https://distrosea.com/distro-icons/nixos.svg"></a></td>
+        <td><a href="./machines/s3-01/README.md">s3-01</a>&nbsp;(192.168.240.32)</td>
+        <td>NixOS</td>
+        <td>HP MicroServer N40L, S3 storage (Garage): backups + test buckets</td>
+    </tr>
+    <tr>
+        <td><a href="./machines/houston/README.md"><img width="32" src="https://distrosea.com/distro-icons/nixos.svg"></a></td>
+        <td><a href="./machines/houston/README.md">houston</a>&nbsp;(91.99.130.127)</td>
+        <td>NixOS</td>
+        <td>Main public server (Hetzner)</td>
+    </tr>
+    <tr>
+        <td><a href="./machines/cab1e/README.md"><img width="32" src="https://distrosea.com/distro-icons/nixos.svg"></a></td>
+        <td><a href="./machines/cab1e/README.md">cab1e</a>&nbsp;(46.224.53.176)</td>
+        <td>NixOS</td>
+        <td>VPN server</td>
+    </tr>
+    <tr>
+        <td><a href="./machines/gagarin/README.md"><img width="32" src="https://distrosea.com/distro-icons/nixos.svg"></a></td>
+        <td><a href="./machines/gagarin/README.md">gagarin</a>&nbsp;(192.168.254.147)</td>
+        <td>NixOS</td>
+        <td>Main desktop workstation</td>
+    </tr>
+    <tr>
+        <td><a href="./machines/badxps/"><img width="32" src="https://distrosea.com/distro-icons/nixos.svg"></a></td>
+        <td><a href="./machines/badxps/">badxps</a>&nbsp;(192.168.254.179)</td>
+        <td>NixOS</td>
+        <td>Main laptop</td>
+    </tr>
+    <tr>
+        <td><a href="./machines/airlock/"><img width="32" src="https://distrosea.com/distro-icons/nixos.svg"></a></td>
+        <td><a href="./machines/airlock/">airlock</a>&nbsp;(192.168.254.200)</td>
+        <td>NixOS</td>
+        <td>Family shared laptop</td>
+    </tr>
+    <tr>
+        <th colspan="4" align="left">Proxmox VE, managed by ISO + Ansible + OpenTofu — <code>infra/proxmox/nodes/&lt;name&gt;/</code></th>
+    </tr>
+    <tr>
+        <td><a href="./infra/proxmox/nodes/pve-01/README.md"><img width="32" src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/proxmox.png"></a></td>
+        <td><a href="./infra/proxmox/nodes/pve-01/README.md">pve-01</a>&nbsp;(192.168.240.16)</td>
+        <td>Proxmox VE</td>
+        <td>Dell XPS 15 9530, hypervisor (k3s VMs, ollama GPU VM)</td>
+    </tr>
+    <tr>
+        <th colspan="4" align="left">Network and appliances, configured by hand</th>
+    </tr>
+    <tr>
+        <td><img width="32" src="https://logos-marques.com/wp-content/uploads/2022/03/SFR-Logo-1994.png"></td>
+        <td>box&nbsp;(192.168.0.1)</td>
+        <td>Sagem</td>
+        <td>SFR internet box</td>
+    </tr>
+    <tr>
+        <td><img width="32" src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/mikrotik.png"></td>
+        <td>router-living&nbsp;(192.168.254.254)</td>
+        <td>MikroTik</td>
+        <td>Livingroom mikrotik router</td>
+    </tr>
+    <tr>
+        <td><img width="32" src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/mikrotik.png"></td>
+        <td>router-ladbedroom&nbsp;(192.168.254.253)</td>
+        <td>MikroTik</td>
+        <td>Bedroom mikrotik router</td>
+    </tr>
+    <tr>
+        <td><img width="32" src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/mikrotik.png"></td>
+        <td>router-homeoffice&nbsp;(192.168.254.252)</td>
+        <td>MikroTik</td>
+        <td>Office mikrotik router</td>
+    </tr>
 </table>
 
 [comment]: (<<HOSTS)

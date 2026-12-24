@@ -131,6 +131,9 @@ in
         "s3-01".tags = [
         ];
 
+        "k3s-priv-01".tags = [
+        ];
+
       };
 
       instances = {
@@ -147,6 +150,7 @@ in
             "cab1e" = { };
             "constellation" = { };
             "s3-01" = { };
+            "k3s-priv-01" = { };
           };
           roles.default.settings = {
             user = "root";
@@ -164,6 +168,7 @@ in
             "cab1e" = { };
             "constellation" = { };
             "s3-01" = { };
+            "k3s-priv-01" = { };
           };
           roles.default.settings = {
             user = "badele";
@@ -248,6 +253,10 @@ in
           roles.default.machines."s3-01" = {
             settings.host = "192.168.240.32";
           };
+          # INFRA, its only NIC (infra/tofu/proxmox/vms.tf)
+          roles.default.machines."k3s-priv-01" = {
+            settings.host = "192.168.244.48";
+          };
         };
 
         # Fallback: Secure connections via Tor
@@ -258,6 +267,7 @@ in
             "cab1e" = { };
             "constellation" = { };
             "s3-01" = { };
+            "k3s-priv-01" = { };
           };
         };
 
@@ -270,6 +280,7 @@ in
             "cab1e" = { };
             "constellation" = { };
             "s3-01" = { };
+            "k3s-priv-01" = { };
           };
           roles.server.settings = {
             authorizedKeys = {
@@ -286,6 +297,7 @@ in
             "cab1e" = { };
             "constellation" = { };
             "s3-01" = { };
+            "k3s-priv-01" = { };
           };
           roles.default.extraModules = [
             inputs.home-manager.nixosModules.home-manager
@@ -398,6 +410,7 @@ in
             "cab1e" = { };
             "constellation" = { };
             "s3-01" = { };
+            "k3s-priv-01" = { };
           };
         };
 

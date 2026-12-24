@@ -1,0 +1,6 @@
+# Private cluster (k3s-priv-01): applied by Flux (Kustomization flux-system,
+# declared by Nix in the k3s feature). Add the infra and the applications of
+# this cluster here.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources: []

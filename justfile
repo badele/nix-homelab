@@ -221,6 +221,66 @@ pve-upgrade NODE *ARGS:
     cd infra/proxmox/ansible && ansible-playbook site.yml --limit {{NODE}} --tags upgrade {{ARGS}}
 
 ###############################################################################
+# OpenTofu (infra/tofu/<hoster>)
+###############################################################################
+
+# OpenTofu for HOSTER (folder infra/tofu/<HOSTER>, e.g. proxmox), with its secrets
+#   plan [args]  plan saved to tfplan: read it (args as-is, e.g. -replace='proxmox_virtual_environment_vm.nixos["<vm>"]')
+#   apply        apply exactly that tfplan, then delete it; commit terraform.tfstate
+#   <other>      passed as-is: output vms, state list, show…
+[doc('OpenTofu in infra/tofu/HOSTER: plan [args] | apply | output, state list…')]
+[group('tofu')]
+[positional-arguments]
+tofu HOSTER CMD *ARGS:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    shift 2
+    cd infra/tofu/{{HOSTER}} && . ./env.sh
+    tofu init -input=false >/dev/null
+    case "{{CMD}}" in
+      plan)
+        tofu plan -input=false -out=tfplan "$@" ;;
+      apply)
+        [ $# -eq 0 ] || { echo "error: apply takes no argument, put them on: just tofu {{HOSTER}} plan …" >&2; exit 1; }
+        [ -f tfplan ] || { echo "error: no tfplan, run: just tofu {{HOSTER}} plan" >&2; exit 1; }
+        tofu apply -input=false tfplan && rm -f tfplan
+        echo "now commit infra/tofu/{{HOSTER}}/terraform.tfstate (encrypted)" ;;
+      destroy)
+        echo "error: use: just tofu {{HOSTER}} plan -destroy, then apply" >&2; exit 1 ;;
+      *)
+        tofu "{{CMD}}" "$@" ;;
+    esac
+
+###############################################################################
+# k3s
+###############################################################################
+
+# Fetch the admin kubeconfig of the k3s node MACHINE into ~/.kube/MACHINE.yml (context MACHINE)
+[group('k3s')]
+k3s-kubeconfig MACHINE:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    ip="$(nix eval --raw .#nixosConfigurations.{{MACHINE}}.config.homelab.host.address)"
+    out="$HOME/.kube/{{MACHINE}}.yml"
+    install -d -m 0700 "$HOME/.kube"
+    ssh "root@$ip" test -f /etc/rancher/k3s/k3s.yaml || {
+      echo "error: no /etc/rancher/k3s/k3s.yaml on {{MACHINE}} ($ip): k3s is not installed or has never started (systemctl status k3s)" >&2
+      exit 1
+    }
+    trap 'rm -f "$out.tmp"' EXIT
+    # k3s names everything "default" and points to 127.0.0.1: rename to the
+    # machine and point to its address, so several clusters can be merged
+    ssh "root@$ip" cat /etc/rancher/k3s/k3s.yaml \
+      | sed -e "s|https://127.0.0.1:6443|https://$ip:6443|" \
+            -e "s|^\([ -]*\)name: default$|\1name: {{MACHINE}}|" \
+            -e "s|^\(\s*\)cluster: default$|\1cluster: {{MACHINE}}|" \
+            -e "s|^\(\s*\)user: default$|\1user: {{MACHINE}}|" \
+            -e "s|^current-context: default$|current-context: {{MACHINE}}|" \
+      > "$out.tmp"
+    chmod 0600 "$out.tmp" && mv "$out.tmp" "$out"
+    echo "$out written (cluster-admin, keep it private). Open a new shell, then: kubectl --context {{MACHINE}} get nodes"
+
+###############################################################################
 # Hetzner
 ###############################################################################
 

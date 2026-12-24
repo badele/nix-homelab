@@ -37,12 +37,12 @@ Trunk NIC with one bridge per VLAN, see
 
 | Bridge | VLAN | Address |
 |---|---|---|
-| `br-lan` | 254 (untagged) | `192.168.254.32` (default route, SSH for clan) |
-| `br-mgmt` | 240 | `192.168.240.32` |
+| `br-lan` | 254 (untagged) | `192.168.254.32` (default route) |
+| `br-mgmt` | 240 | `192.168.240.32` (administration: SSH, clan deployments) |
 | `br-infra` | 244 | `192.168.244.32` (Garage S3 endpoint) |
 
-Until the switch port is configured as a trunk, only `192.168.254.32` is
-reachable.
+The switch port is a trunk (lan untagged, 240/244 tagged). clan deploys
+through mgmt (`internet` instance in `machines/flake-module.nix`).
 
 ## Services
 
@@ -61,7 +61,7 @@ machine:
 ```bash
 just nixos-apply-disko s3-01 zfs-root-mirrored-esp \
   "wwn-0x5000c500793393e0 wwn-0x5000c500c8683834"
-clan machines install s3-01 --target-host root@<installer IP>
+just nixos-install s3-01 root@<installer IP>
 ```
 
 - The disko template waits for the `/dev/disk/by-partlabel` links before
@@ -75,18 +75,27 @@ clan machines install s3-01 --target-host root@<installer IP>
 The N40L is slow (a full build took ~6 min, vs 45 s on badxps): build elsewhere.
 
 ```bash
-clan machines update s3-01 --build-host <user>@<fast machine>
+just nixos-update s3-01 --build-host <user>@<fast machine>
 ```
 
-The build host connects to s3-01 itself: it needs its host key
-(`--host-key-check accept-new` the first time) and an SSH key authorized on
-s3-01, or agent forwarding (`ForwardAgent yes` for that host in
-`~/.ssh/config`).
+The build host connects to s3-01 itself (`192.168.240.32`): it needs
+
+- its host key: `--host-key-check accept-new` the first time a machine
+  connects to this IP. The host key is the same on every s3-01 address (it
+  comes from the clan vars), only the IP is new;
+- an SSH key authorized on s3-01, or agent forwarding (`ForwardAgent yes` for
+  the build host in `~/.ssh/config`).
 
 ## Checks
 
 ```bash
-ssh root@192.168.254.32 'zpool status rpool; findmnt /boot0 /boot1'
-ssh root@192.168.254.32 'garage status; garage bucket list; garage key list'
+ssh root@192.168.240.32 'zpool status rpool; findmnt /boot0 /boot1'
+ssh root@192.168.240.32 'garage status; garage bucket list; garage key list'
 curl -sI https://garage.ma-cabane.net | head -1   # HTTP/2 403 = OK (unsigned request)
 ```
+
+## History
+
+| Date       | Event                                                                                 |
+| ---------- | ------------------------------------------------------------------------------------- |
+| 2026-12-24 | Renamed `blackbox` → `s3-01` (hostname and SSH certificate only, Garage data kept)    |

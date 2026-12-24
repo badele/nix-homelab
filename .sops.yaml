@@ -12,3 +12,9 @@ creation_rules:
     key_groups:
       - age:
           - *badele
+
+  # OpenTofu secrets, one file per hoster: state encryption passphrase…
+  - path_regex: infra/tofu/[^/]+/secrets\.sops\.yaml$
+    key_groups:
+      - age:
+          - *badele
