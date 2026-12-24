@@ -1,0 +1,91 @@
+# Applies /etc/network/interfaces with a safety net: a systemd timer restores
+# the previous file unless Ansible reconnects after the reload and cancels it.
+
+- name: Exactly one bridge must carry the default gateway
+  ansible.builtin.assert:
+    that:
+      - pve_bridges | dict2items | selectattr('value.gateway', 'defined') | list | length == 1
+    fail_msg: "pve_bridges: set gateway on exactly one bridge (the management one)"
+
+- name: Render the new network config
+  ansible.builtin.template:
+    src: interfaces.j2
+    dest: /etc/network/interfaces.ansible-new
+    mode: "0644"
+  check_mode: false
+  changed_when: false
+
+- name: Validate the new config
+  ansible.builtin.command: ifquery -a -i /etc/network/interfaces.ansible-new
+  changed_when: false
+  check_mode: false
+
+- name: Compare with the current config
+  ansible.builtin.command: cmp -s /etc/network/interfaces.ansible-new /etc/network/interfaces
+  register: pve_net_cmp
+  changed_when: false
+  failed_when: pve_net_cmp.rc > 1
+  check_mode: false
+
+- name: Show the diff
+  ansible.builtin.command: diff -u /etc/network/interfaces /etc/network/interfaces.ansible-new
+  register: pve_net_diff
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: pve_net_cmp.rc == 1
+
+- name: Network changes
+  ansible.builtin.debug:
+    msg: "{{ pve_net_diff.stdout_lines }}"
+  when: pve_net_cmp.rc == 1
+
+- name: Apply with automatic rollback
+  when: pve_net_cmp.rc == 1 and not ansible_check_mode
+  block:
+    - name: Keep the current config
+      ansible.builtin.copy:
+        src: /etc/network/interfaces
+        dest: /etc/network/interfaces.ansible-backup
+        remote_src: true
+        mode: "0644"
+
+    - name: Arm the rollback timer
+      ansible.builtin.command: >-
+        systemd-run --unit=pve-net-rollback --on-active={{ pve_network_rollback_delay }}
+        /bin/sh -c 'cp /etc/network/interfaces.ansible-backup /etc/network/interfaces && ifreload -a'
+
+    - name: Install the new config
+      ansible.builtin.copy:
+        src: /etc/network/interfaces.ansible-new
+        dest: /etc/network/interfaces
+        remote_src: true
+        mode: "0644"
+
+    - name: Reload the network (the SSH session may drop)
+      ansible.builtin.command: ifreload -a
+      async: 60
+      poll: 0
+
+    - name: Wait for the node to answer again
+      ansible.builtin.wait_for_connection:
+        delay: 5
+        timeout: 90
+
+    - name: Disarm the rollback timer
+      ansible.builtin.command: systemctl stop pve-net-rollback.timer
+      changed_when: true
+
+- name: Disable IPv6 on every interface except lo
+  ansible.builtin.copy:
+    dest: /etc/sysctl.d/90-disable-ipv6.conf
+    content: |
+      # Managed by Ansible (infra/proxmox/ansible, role network)
+      # IPv4-only homelab: no IPv6 (not even link-local) on the bridges, so the
+      # host is only reachable on its mgmt IPv4 address.
+      net.ipv6.conf.all.disable_ipv6 = 1
+      net.ipv6.conf.default.disable_ipv6 = 1
+      net.ipv6.conf.lo.disable_ipv6 = 0
+    mode: "0644"
+  when: pve_disable_ipv6 | bool
+  notify: Apply sysctl

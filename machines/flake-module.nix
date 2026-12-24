@@ -125,16 +125,10 @@ in
           "wifi-home"
         ];
 
-        hangar16.tags = [
-        ];
-
-        hangar16-vm.tags = [
-        ];
-
         cab1e.tags = [
         ];
 
-        blackbox.tags = [
+        "s3-01".tags = [
         ];
 
       };
@@ -150,11 +144,9 @@ in
           roles.default.machines = {
             "badxps" = { };
             "airlock" = { };
-            "hangar16" = { };
-            "hangar16-vm" = { };
             "cab1e" = { };
             "constellation" = { };
-            "blackbox" = { };
+            "s3-01" = { };
           };
           roles.default.settings = {
             user = "root";
@@ -169,11 +161,9 @@ in
           roles.default.machines = {
             "badxps" = { };
             "airlock" = { };
-            "hangar16" = { };
-            "hangar16-vm" = { };
             "cab1e" = { };
             "constellation" = { };
-            "blackbox" = { };
+            "s3-01" = { };
           };
           roles.default.settings = {
             user = "badele";
@@ -251,18 +241,12 @@ in
           roles.default.machines.badxps = {
             settings.host = "192.168.240.224";
           };
-          roles.default.machines.hangar16 = {
-            settings.host = "192.168.240.16";
-          };
-          roles.default.machines.hangar16-vm = {
-            settings.host = "192.168.240.116";
-          };
           roles.default.machines.cab1e = {
             settings.host = "46.224.53.176";
           };
-          # lan (untagged) until the switch port is a trunk, then mgmt 192.168.240.32
-          roles.default.machines.blackbox = {
-            settings.host = "192.168.254.32";
+          # mgmt (the switch port is a trunk since 2026-12-24)
+          roles.default.machines."s3-01" = {
+            settings.host = "192.168.240.32";
           };
         };
 
@@ -271,11 +255,9 @@ in
           roles.server.machines = {
             "badxps" = { };
             "airlock" = { };
-            "hangar16" = { };
-            "hangar16-vm" = { };
             "cab1e" = { };
             "constellation" = { };
-            "blackbox" = { };
+            "s3-01" = { };
           };
         };
 
@@ -285,11 +267,9 @@ in
           roles.server.machines = {
             "badxps" = { };
             "airlock" = { };
-            "hangar16" = { };
-            "hangar16-vm" = { };
             "cab1e" = { };
             "constellation" = { };
-            "blackbox" = { };
+            "s3-01" = { };
           };
           roles.server.settings = {
             authorizedKeys = {
@@ -303,11 +283,9 @@ in
           roles.default.machines = {
             "badxps" = { };
             "airlock" = { };
-            "hangar16" = { };
-            "hangar16-vm" = { };
             "cab1e" = { };
             "constellation" = { };
-            "blackbox" = { };
+            "s3-01" = { };
           };
           roles.default.extraModules = [
             inputs.home-manager.nixosModules.home-manager
@@ -417,11 +395,9 @@ in
           roles.default.machines = {
             "badxps" = { };
             "airlock" = { };
-            "hangar16" = { };
-            "hangar16-vm" = { };
             "cab1e" = { };
             "constellation" = { };
-            "blackbox" = { };
+            "s3-01" = { };
           };
         };
 

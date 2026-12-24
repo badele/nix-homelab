@@ -1,0 +1,11 @@
+- name: Refresh initramfs (gpu)
+  ansible.builtin.command: update-initramfs -u -k all
+  notify: Refresh boot partitions (gpu)
+
+- name: Refresh boot partitions (gpu)
+  ansible.builtin.command: proxmox-boot-tool refresh
+  notify: Reboot required (gpu)
+
+- name: Reboot required (gpu)
+  ansible.builtin.debug:
+    msg: "GPU bound to vfio-pci at next boot: reboot {{ inventory_hostname }} (VMs stop)."

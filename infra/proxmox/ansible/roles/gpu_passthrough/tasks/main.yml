@@ -1,0 +1,25 @@
+# Reserve the GPU for a VM: vfio-pci claims it before any host driver, so the
+# host never loads nouveau/nvidia. IOMMU is enabled by default on PVE kernels.
+- name: Load the vfio modules at boot
+  ansible.builtin.copy:
+    dest: /etc/modules-load.d/vfio.conf
+    content: |
+      # Managed by Ansible (infra/proxmox/ansible)
+      vfio
+      vfio_iommu_type1
+      vfio_pci
+    mode: "0644"
+  notify: Refresh initramfs (gpu)
+
+- name: Bind the GPU to vfio-pci and keep host drivers away
+  ansible.builtin.copy:
+    dest: /etc/modprobe.d/vfio.conf
+    content: |
+      # Managed by Ansible (infra/proxmox/ansible)
+      options vfio-pci ids={{ pve_gpu_passthrough_ids | join(',') }} disable_vga=1
+      softdep nouveau pre: vfio-pci
+      softdep nvidia pre: vfio-pci
+      blacklist nouveau
+      blacklist nvidiafb
+    mode: "0644"
+  notify: Refresh initramfs (gpu)

@@ -1,0 +1,22 @@
+# pve-01: Dell XPS 15 9530, 32 GiB, single NVMe (ZFS rpool)
+
+# One bridge per VLAN, like the former NixOS hangar16. Host IP on mgmt only
+# (Proxmox UI + SSH), the other bridges only carry VM traffic.
+pve_bridges:
+  lan: { vlan: null }
+  mgmt:
+    vlan: 240
+    address: 192.168.240.16/24
+    gateway: 192.168.240.254
+  dmz: { vlan: 32 }
+  infra: { vlan: 244 }
+  iot: { vlan: 40 }
+
+# 4 GiB ZFS ARC, the rest for the VMs (same value as answer.toml)
+pve_zfs_arc_max: 4294967296
+
+# RTX 4050 mobile (01:00.0, alone in IOMMU group 17), reserved for the ollama VM.
+# Enable when the ollama VM is created: binds the GPU to vfio-pci (reboot needed).
+pve_gpu_passthrough_ids: []
+# pve_gpu_passthrough_ids:
+#   - "10de:28a1"

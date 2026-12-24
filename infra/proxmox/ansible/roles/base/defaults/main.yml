@@ -1,0 +1,9 @@
+pve_base_packages:
+  - smartmontools
+  - lm-sensors
+  - htop
+  - iotop-c
+  - tmux
+
+# Bytes, null = leave the installer value
+pve_zfs_arc_max: null

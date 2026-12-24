@@ -90,6 +90,15 @@ let
         ${concatMapStringsSep "\n" (
           key: "garage bucket allow --read --key ${escapeShellArg key} ${escapeShellArg bucket}"
         ) bcfg.read}
+        # Quotas: always applied, "none" removes a quota dropped from the config
+        garage bucket set-quotas \
+          --max-size ${escapeShellArg (if bcfg.quota.maxSize == null then "none" else bcfg.quota.maxSize)} \
+          --max-objects ${
+            escapeShellArg (
+              if bcfg.quota.maxObjects == null then "none" else toString bcfg.quota.maxObjects
+            )
+          } \
+          ${escapeShellArg bucket}
       '') cfg.buckets
     )}
   '';
@@ -164,6 +173,23 @@ in
               default = [ ];
               description = "Keys allowed to read this bucket only";
             };
+            quota = {
+              maxSize = mkOption {
+                type = nullOr str;
+                default = null;
+                example = "50G";
+                description = ''
+                  Maximum size of the bucket (null = unlimited). Writes are
+                  refused beyond it. Use it on test buckets so they can never
+                  fill the pool needed by the backups.
+                '';
+              };
+              maxObjects = mkOption {
+                type = nullOr ints.positive;
+                default = null;
+                description = "Maximum number of objects (null = unlimited)";
+              };
+            };
           };
         });
         default = { };
@@ -171,6 +197,10 @@ in
           {
             backup-private.readWrite = [ "k3s-private" ];
             backup-public.readWrite = [ "k3s-public" ];
+            test-myproject = {
+              readWrite = [ "myproject" ];
+              quota.maxSize = "50G";
+            };
           }
         '';
         description = ''

@@ -1,0 +1,2 @@
+# PCI vendor:device ids bound to vfio-pci at boot (lspci -nn)
+pve_gpu_passthrough_ids: []

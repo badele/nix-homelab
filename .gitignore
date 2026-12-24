@@ -37,3 +37,10 @@ result
 # Some secrets
 *.openstackrc
 *.priv
+
+# Proxmox auto-install ISOs and test disks
+infra/proxmox/build/
+# Rendered answer files contain the root password hash (only *.tmpl is committed)
+infra/proxmox/nodes/*/answer.toml
+# USB key registered on this workstation (pve-usb-register), shared by all nodes
+infra/proxmox/.usbkey-id

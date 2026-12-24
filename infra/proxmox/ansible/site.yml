@@ -1,0 +1,19 @@
+# Proxmox node configuration. first-boot.sh (infra/proxmox/nodes/<node>/)
+# only bootstraps the node (mgmt IP, repositories, network guard); this
+# playbook then owns the network (role network); the Proxmox
+# API objects (storages, firewall, VMs…) by OpenTofu (infra/tofu/proxmox).
+- name: Configure Proxmox nodes
+  hosts: pve
+  roles:
+    - role: network
+      tags: [network]
+    - role: base
+      tags: [base]
+    - role: tofu_access
+      tags: [tofu]
+    - role: gpu_passthrough
+      tags: [gpu]
+      when: pve_gpu_passthrough_ids | length > 0
+    # Only with --tags upgrade (just pve-upgrade <node>): may reboot the node
+    - role: upgrade
+      tags: [upgrade, never]

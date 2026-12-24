@@ -1,0 +1,30 @@
+# Managed by Ansible (infra/proxmox/ansible, role network): do not edit by hand.
+# One Linux bridge per VLAN (br-<name>), like the NixOS hosts: VMs pick their
+# network by bridge name, no VLAN tag in the VM config.
+auto lo
+iface lo inet loopback
+
+auto {{ pve_trunk }}
+iface {{ pve_trunk }} inet manual
+{% for name, b in pve_bridges.items() if b.vlan is not none %}
+
+auto {{ pve_trunk }}.{{ b.vlan }}
+iface {{ pve_trunk }}.{{ b.vlan }} inet manual
+{% endfor %}
+{% for name, b in pve_bridges.items() %}
+
+# {{ name }}: {{ ('VLAN ' ~ b.vlan) if b.vlan is not none else 'untagged' }}
+auto br-{{ name }}
+iface br-{{ name }} inet {{ 'static' if b.address is defined else 'manual' }}
+{% if b.address is defined %}
+    address {{ b.address }}
+{% endif %}
+{% if b.gateway is defined %}
+    gateway {{ b.gateway }}
+{% endif %}
+    bridge-ports {{ (pve_trunk ~ '.' ~ b.vlan) if b.vlan is not none else pve_trunk }}
+    bridge-stp off
+    bridge-fd 0
+{% endfor %}
+
+source /etc/network/interfaces.d/*

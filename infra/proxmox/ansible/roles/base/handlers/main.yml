@@ -1,0 +1,7 @@
+# Root on ZFS: the module options live in the initramfs, copied to the ESP
+- name: Refresh initramfs
+  ansible.builtin.command: update-initramfs -u -k all
+  notify: Refresh boot partitions
+
+- name: Refresh boot partitions
+  ansible.builtin.command: proxmox-boot-tool refresh

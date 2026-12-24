@@ -72,6 +72,9 @@
           # Openstack
           openstackclient
 
+          # Proxmox nodes configuration (infra/proxmox/ansible)
+          ansible
+
           # Terraform
           (opentofu.withPlugins (
             p:

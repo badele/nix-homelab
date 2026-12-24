@@ -1,0 +1,46 @@
+tofu_user: tofu@pve
+tofu_token_name: tofu
+tofu_role: Tofu
+
+# What the bpg/proxmox provider needs to manage VMs, LXCs, storages, SDN,
+# hardware mappings and node settings. Deliberately excluded: user, realm and
+# permission management (Permissions.Modify, User.Modify, Realm.*), power
+# management of the node, backups (VMs are disposable).
+tofu_privileges:
+  - Datastore.Allocate
+  - Datastore.AllocateSpace
+  - Datastore.AllocateTemplate
+  - Datastore.Audit
+  - Mapping.Audit
+  - Mapping.Modify
+  - Mapping.Use
+  - Pool.Allocate
+  - Pool.Audit
+  - SDN.Allocate
+  - SDN.Audit
+  - SDN.Use
+  - Sys.Audit
+  - Sys.Console
+  - Sys.Modify
+  - Sys.Syslog
+  - VM.Allocate
+  - VM.Audit
+  - VM.Clone
+  - VM.Config.CDROM
+  - VM.Config.CPU
+  - VM.Config.Cloudinit
+  - VM.Config.Disk
+  - VM.Config.HWType
+  - VM.Config.Memory
+  - VM.Config.Network
+  - VM.Config.Options
+  - VM.Console
+  - VM.GuestAgent.Audit
+  - VM.Migrate
+  - VM.PowerMgmt
+  - VM.Snapshot
+  - VM.Snapshot.Rollback
+
+# Secret store on the admin machine (sops, admin age key)
+tofu_secrets_file: "{{ playbook_dir }}/../nodes/{{ inventory_hostname }}/secrets.sops.yaml"
+tofu_secrets_key: tofu_api_token
