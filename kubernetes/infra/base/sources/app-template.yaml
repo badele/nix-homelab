@@ -1,0 +1,15 @@
+# bjw-s app-template: generic chart for the apps without an official chart
+# (INFRA.md, « What Flux manages »). The version is followed by Renovate.
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata:
+  name: app-template
+  namespace: flux-system
+spec:
+  interval: 12h
+  layerSelector:
+    mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
+    operation: copy
+  url: oci://ghcr.io/bjw-s-labs/helm/app-template
+  ref:
+    tag: 5.4.0

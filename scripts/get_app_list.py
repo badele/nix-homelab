@@ -50,11 +50,31 @@ def select_catalog():
 ANNOTATION_PREFIX = "homelab/"
 
 
+def first_image_tag(values):
+    """First image.tag found in Helm values (depth first), or None."""
+    if isinstance(values, dict):
+        image = values.get("image")
+        if isinstance(image, dict) and image.get("tag"):
+            return str(image["tag"])
+        children = values.values()
+    elif isinstance(values, list):
+        children = values
+    else:
+        return None
+    for child in children:
+        tag = first_image_tag(child)
+        if tag:
+            return tag
+    return None
+
+
 def select_helmreleases(root="kubernetes"):
     """
     Kubernetes applications deployed by Flux: one entry per HelmRelease that
-    has a homelab/description annotation. The version is the chart version
-    (spec.chart.spec.version), the one Renovate updates.
+    has a homelab/description annotation. The version is the application one,
+    as Renovate updates it: the first image tag found in spec.values (generic
+    charts like bjw-s app-template), otherwise the chart version
+    (spec.chart.spec.version).
 
     Annotations: homelab/description (required), homelab/category,
     homelab/icon, homelab/url, homelab/display-name, homelab/deprecated.
@@ -85,7 +105,9 @@ def select_helmreleases(root="kubernetes"):
                 if not description:
                     continue
                 name = metadata.get("name")
-                chart = (doc.get("spec", {}).get("chart", {}) or {}).get("spec", {})
+                spec = doc.get("spec", {}) or {}
+                chart = (spec.get("chart", {}) or {}).get("spec", {})
+                version = first_image_tag(spec.get("values")) or chart.get("version", "")
                 apps[name] = {
                     "enable": True,
                     "appInfos": {
@@ -97,7 +119,7 @@ def select_helmreleases(root="kubernetes"):
                         "icon": annotations.get(f"{ANNOTATION_PREFIX}icon", name),
                         "url": annotations.get(f"{ANNOTATION_PREFIX}url"),
                         "platform": "k8s",
-                        "pinnedVersion": chart.get("version", ""),
+                        "pinnedVersion": version,
                         "deprecated": annotations.get(
                             f"{ANNOTATION_PREFIX}deprecated", ""
                         ),
@@ -702,8 +724,15 @@ if __name__ == "__main__":
     for source in (select_catalog(), select_helmreleases()):
         for key, value in source.items():
             if key in data:
-                print(f"warning: {key} defined twice, keeping the NixOS feature", file=sys.stderr)
-                continue
+                # Same app on two platforms during a migration (e.g. it-tools in
+                # podman on constellation and in k3s): keep both, suffixed.
+                infos = value["appInfos"]
+                platform = infos.get("platform", "other")
+                if f"{key}-{platform}" in data or data[key]["appInfos"].get("platform") == platform:
+                    print(f"warning: {key} defined twice, keeping the first one", file=sys.stderr)
+                    continue
+                infos["displayName"] = f'{infos.get("displayName") or key} ({platform})'
+                key = f"{key}-{platform}"
             data[key] = value
 
     # Generate icon grid table

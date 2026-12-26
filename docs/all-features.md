@@ -303,6 +303,17 @@ just doc-update
     </tr>
     <tr>
       <td align="center">
+        <img src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/it-tools.png" width="48" height="48" alt="it-tools (k8s)"/>
+      </td>
+      <td>
+        <a href="https://github.com/sharevb/it-tools">it-tools (k8s)</a>
+      </td>
+      <td>k8s</td>
+      <td>2025.10.12</td>
+      <td>Collection of handy online tools for developers, with great UX</td>
+    </tr>
+    <tr>
+      <td align="center">
         <img src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/linkding.png" width="48" height="48" alt="Linkding"/>
       </td>
       <td>

@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: it-tools
+  labels:
+    # stateless nginx image running as uid 101: the strictest level fits
+    pod-security.kubernetes.io/enforce: restricted
