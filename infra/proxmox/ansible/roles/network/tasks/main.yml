@@ -89,3 +89,43 @@
     mode: "0644"
   when: pve_disable_ipv6 | bool
   notify: Apply sysctl
+
+# The trunk is a USB NIC: when it is unplugged, the kernel deletes it with its
+# VLAN interfaces (trunk.240…), which leave their bridges. When it comes back
+# (renamed "trunk" by 10-trunk.link), nothing re-creates them: br-mgmt stays
+# empty and the node is unreachable. udev starts ifreload -a on its return.
+- name: Service re-applying the network config when the trunk NIC comes back
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/pve-trunk-reload.service
+    content: |
+      # Managed by Ansible (infra/proxmox/ansible, role network)
+      [Unit]
+      Description=Re-apply /etc/network/interfaces when the {{ pve_trunk }} NIC comes back
+      After=networking.service
+
+      [Service]
+      Type=oneshot
+      ExecStart=/usr/sbin/ifreload -a
+    mode: "0644"
+  notify: Reload systemd
+
+- name: Udev rule starting it when the trunk NIC appears
+  ansible.builtin.copy:
+    dest: /etc/udev/rules.d/90-pve-trunk-reload.rules
+    content: |
+      # Managed by Ansible (infra/proxmox/ansible, role network)
+      # ID_NET_NAME comes from 10-trunk.link (80-net-setup-link.rules). NAME==
+      # does not match on a real hotplug event (only in udevadm test).
+      ACTION=="add", SUBSYSTEM=="net", ENV{DEVTYPE}!="vlan", ENV{ID_NET_NAME}=="{{ pve_trunk }}", RUN+="/usr/bin/systemctl --no-block start pve-trunk-reload.service"
+    mode: "0644"
+  notify: Reload udev
+
+# 10-trunk.link (first-boot.sh) matched MACAddress=, which the VLAN interfaces
+# share: udev then tried to rename trunk.240… to "trunk" ("File exists").
+# The permanent address belongs to the physical NIC only.
+- name: Match the trunk NIC on its permanent MAC address only
+  ansible.builtin.replace:
+    path: /etc/systemd/network/10-trunk.link
+    regexp: '^MACAddress='
+    replace: 'PermanentMACAddress='
+  notify: Update initramfs

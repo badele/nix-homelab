@@ -99,13 +99,44 @@ pve-set-root-password NODE:
 @pve-edit-secrets NODE:
     sops infra/proxmox/nodes/{{NODE}}/secrets.sops.yaml
 
-# Build an unattended Proxmox VE ISO for NODE from the official ISO
+# Download the official Proxmox VE ISO into infra/proxmox/build/iso/ (checked
+# against SHA256SUMS) and print its path. VERSION: 9.3 (latest 9.3-N) or 9.3-1
+[doc('Download the official Proxmox VE ISO VERSION (9.3 = latest 9.3-N, or 9.3-1)')]
 [group('proxmox')]
-pve-iso NODE ISO:
+pve-download-iso VERSION:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    base="https://enterprise.proxmox.com/iso"
+    dir="infra/proxmox/build/iso"
+    mkdir -p "$dir"
+    sums="$(curl -fsSL "$base/SHA256SUMS")"
+    # amd64 ISO only (the arm64 ones end in -arm64.iso)
+    case "{{VERSION}}" in
+      *-*) name="proxmox-ve_{{VERSION}}.iso" ;;
+      *) name="$(printf '%s\n' "$sums" | awk '{print $2}' \
+           | { grep -E '^proxmox-ve_{{VERSION}}-[0-9]+\.iso$' || true; } | sort -V | tail -n1)" ;;
+    esac
+    sum="$(printf '%s\n' "$sums" | awk -v n="$name" '$2 == n {print $1}')"
+    [ -n "$name" ] && [ -n "$sum" ] || { echo "error: no ISO for version {{VERSION}} in $base/SHA256SUMS" >&2; exit 1; }
+    if ! echo "$sum  $dir/$name" | sha256sum --check --status 2>/dev/null; then
+      echo "Downloading $base/$name" >&2
+      curl -fL --continue-at - -o "$dir/$name" "$base/$name" >&2 || curl -fL -o "$dir/$name" "$base/$name" >&2
+      echo "$sum  $dir/$name" | sha256sum --check --quiet >&2 \
+        || { rm -f "$dir/$name"; echo "error: checksum mismatch, file removed" >&2; exit 1; }
+    fi
+    echo "$dir/$name"
+
+# Build an unattended Proxmox VE ISO for NODE from the official ISO VERSION (9.3
+# or 9.3-1, downloaded by pve-download-iso); records the version in infra/proxmox/versions.json
+[doc('Build the unattended ISO of NODE from Proxmox VE VERSION (9.3 or 9.3-1)')]
+[group('proxmox')]
+pve-iso NODE VERSION:
     #!/usr/bin/env bash
     set -euo pipefail
     src="infra/proxmox/nodes/{{NODE}}"
-    iso="$(realpath "{{ISO}}")"
+    [ -d "$src" ] || { echo "error: $src not found" >&2; exit 1; }
+    iso="$(realpath "$(just pve-download-iso "{{VERSION}}")")"
+    isoversion="$(basename "$iso" .iso)"; isoversion="${isoversion#proxmox-ve_}"
     out="$PWD/infra/proxmox/build"
     mkdir -p "$out"
     work="$(mktemp -d)"
@@ -134,7 +165,12 @@ pve-iso NODE ISO:
           --on-first-boot /work/first-boot.sh \
           --output /out/proxmox-ve-auto-{{NODE}}.iso
       '
-    echo "ISO: $out/proxmox-ve-auto-{{NODE}}.iso (contains the root hash: keep the USB key safe)"
+    # Proxmox VE version shown in the docs (catalog/default.nix)
+    versions="infra/proxmox/versions.json"
+    jq --arg v "$isoversion" '.proxmox_ve = $v' "$versions" > "$work/versions.json"
+    cp "$work/versions.json" "$versions"
+    echo "ISO: $out/proxmox-ve-auto-{{NODE}}.iso (Proxmox VE $isoversion, contains the root hash: keep the USB key safe)"
+    echo "$versions: proxmox_ve = $isoversion (commit it after the install)"
 
 # Register the USB key allowed to be overwritten by pve-usb-write (stable /dev/disk/by-id name)
 [group('proxmox')]
@@ -156,7 +192,7 @@ pve-usb-write NODE:
     set -euo pipefail
     iso="infra/proxmox/build/proxmox-ve-auto-{{NODE}}.iso"
     idfile="infra/proxmox/.usbkey-id"
-    [ -f "$iso" ] || { echo "error: $iso not found, run: just pve-iso {{NODE}} <iso>" >&2; exit 1; }
+    [ -f "$iso" ] || { echo "error: $iso not found, run: just pve-iso {{NODE}} <version>" >&2; exit 1; }
     [ -f "$idfile" ] || { echo "error: no registered key, run: just pve-usb-register" >&2; exit 1; }
     id="$(cat "$idfile")"
     link="/dev/disk/by-id/$id"

@@ -63,7 +63,7 @@ EOF
 # ---------------------------------------------------------------------------
 cat >/etc/systemd/network/10-trunk.link <<EOF
 [Match]
-MACAddress=${TRUNK_MAC}
+PermanentMACAddress=${TRUNK_MAC}
 
 [Link]
 Name=trunk
