@@ -179,8 +179,8 @@ the OpenTofu token opens the API. ✅
 | Step | State |
 |---|---|
 | Feature `modules/nixos/features/k3s/` ([doc](docs/features/k3s.md)): pinned k3s, token in clan vars, network ranges per cluster, isolation (API and ingress by source, pods without access to the private networks nor to the node, Pod Security `baseline`) | ✅ deployed (node `Ready`, v1.36.7); isolation validated on 2026-12-26 ([tests](docs/features/k3s.md#validation)) |
-| Flux started by Nix: option `flux` of the k3s feature (manifests of `flux install --export`, public repository, age key as a clan var put in the cluster); folder `kubernetes/clusters/private` | 🔧 deployed (4 controllers ready, repository read); cluster folder to push on `main` |
-| Pilot in a local QEMU VM with a stateless app (it-tools) | ⬜ |
+| Flux started by Nix: option `flux` of the k3s feature (manifests of `flux install --export`, public repository, age key as a clan var put in the cluster); folder `kubernetes/clusters/private` | ✅ `flux-system`, `infra`, `apps` Ready; SOPS decryption checked (`sops-canary`); [docs/FLUX.md](docs/FLUX.md) |
+| First app deployed by Flux: it-tools (stateless, Pod Security `restricted`, Traefik ingress) | ✅ 2026-12-26 (DNS still to constellation) |
 | `infra/tofu/proxmox`: VM `k3s-priv-01` (one NIC, INFRA `192.168.244.48`) | ✅ |
 | `clan machines install k3s-priv-01` (`machines/k3s-priv-01/`, procedure [docs/PROXMOX-VM.md](docs/PROXMOX-VM.md)), subvolume `@k3s-storage` | ✅ |
 | Emergency access through the Proxmox console, without the VM network: serial console enabled in NixOS (`console=ttyS0,115200`); test with `qm terminal 101` on pve-01 (and the web console): root login (`clan vars get k3s-priv-01 user-password-root/user-password`), `kubectl get nodes`, choice of a previous generation in the boot menu | ⬜ |
@@ -569,11 +569,12 @@ kubeconfig per cluster in `~/.kube/<node>.yml` (`just k3s-kubeconfig <node>`). P
 
 ### What Flux manages
 
-Proposed tree:
+Tree (in place: `clusters/private`, `infra/base/sources`, `apps/base/it-tools`; details and procedures:
+[docs/FLUX.md](docs/FLUX.md)):
 
 ```
 kubernetes/
-├── flux/            # GitRepository, Kustomizations (order: infra then apps)
+├── clusters/<c>/    # Kustomizations infra then apps (dependsOn)
 ├── infra/           # shared base
 │   ├── cert-manager/        # wildcard certificate *.ma-cabane.net (DNS-01)
 │   ├── external-dns/        # DNS records from the Ingresses

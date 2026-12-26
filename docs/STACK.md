@@ -1,12 +1,12 @@
 # Building a stack
 
-> **Draft.** Steps 1 to 4 work (✅), step 5 is in progress (🔧). Steps 6 and 7
-> describe what is planned (🚧): they are not in place yet.
+> **Draft.** Steps 1 to 5 work (✅), step 7 is in progress (🔧, first app
+> it-tools deployed). Step 6 describes what is planned (🚧): not in place yet.
 
 This guide gives the **order** of the steps, each with its commands and its
 completion criterion. It does not copy the procedures: each step links to its
-detailed doc. The roadmap specific to this homelab (phases, states, choices)
-is in [INFRA.md](../INFRA.md).
+detailed doc. The roadmap specific to this homelab (phases, states, choices) is
+in [INFRA.md](../INFRA.md).
 
 ## Principle
 
@@ -17,8 +17,8 @@ is in [INFRA.md](../INFRA.md).
 - **A layer only depends on the layers below.** Build from the bottom up, and
   rebuild in the same order.
 - **Git first.** Everything starts from the repo: nothing is configured by hand
-  on the machines. A change goes through a commit, then a command (`just …`)
-  or Flux.
+  on the machines. A change goes through a commit, then a command (`just …`) or
+  Flux.
 - **A step is done when its completion criterion is checked**, not when its
   files exist.
 
@@ -28,24 +28,25 @@ Legend: ✅ operational · 🔧 in progress · 🚧 draft (not in place yet).
 
 - The repo cloned, and the devshell loaded (`nix develop`, or direnv): it
   provides `just`, `clan`, `tofu`, `sops`, `kubectl`, `flux`…
-- The admin age key and clan initialized: [INIT-CLAN-SETUP](./INIT-CLAN-SETUP.md).
+- The admin age key and clan initialized:
+  [INIT-CLAN-SETUP](./INIT-CLAN-SETUP.md).
 - The network: VLANs, gateway and DNS in place on the router (network plan in
   [INFRA.md](../INFRA.md)).
 
 ## Choosing a path
 
-| Path | When | Steps |
-|---|---|---|
-| **A. Proxmox + k3s VM** | main case: several VMs on one host | 1A → 2 → 3 → 4 → 5 → 6 → 7 |
-| **B. k3s on bare metal** | a physical machine dedicated to the cluster | 1B → 3 → 4 → 5 → 6 → 7 |
+| Path                     | When                                             | Steps                                                |
+| ------------------------ | ------------------------------------------------ | ---------------------------------------------------- |
+| **A. Proxmox + k3s VM**  | main case: several VMs on one host               | 1A → 2 → 3 → 4 → 5 → 6 → 7                           |
+| **B. k3s on bare metal** | a physical machine dedicated to the cluster      | 1B → 3 → 4 → 5 → 6 → 7                               |
 | **C. NixOS without k3s** | NixOS or Podman services (remote servers, s3-01) | 1B → 3, then the [NixOS features](./all-features.md) |
 
 ---
 
 ## Step 1A — Proxmox hypervisor ✅
 
-**Result**: a Proxmox VE node installed unattended, configured by Ansible,
-with an API token for OpenTofu.
+**Result**: a Proxmox VE node installed unattended, configured by Ansible, with
+an API token for OpenTofu.
 
 ```bash
 just pve-set-root-password <node>      # root password, encrypted (sops)
@@ -65,8 +66,8 @@ bridges are in place, the OpenTofu token opens the API.
 
 ## Step 1B — Physical NixOS machine ✅
 
-**Result**: a machine booted on the clan install key, with its hardware
-report (`facter.json`) and its disk chosen (disko).
+**Result**: a machine booted on the clan install key, with its hardware report
+(`facter.json`) and its disk chosen (disko).
 
 ```bash
 just machine-add <name>
@@ -83,8 +84,8 @@ just nixos-apply-disko <name> <template> <disk-id>   # btrfs-k3s-node for a k3s 
 
 Path A only.
 
-**Result**: an empty VM (Debian cloud) on Proxmox, with its IP, ready to
-receive NixOS.
+**Result**: an empty VM (Debian cloud) on Proxmox, with its IP, ready to receive
+NixOS.
 
 ```bash
 # declare the VM in infra/tofu/proxmox/vms.tf
@@ -113,7 +114,8 @@ The machine vars (keys, passwords, tokens) are generated automatically by
 **Completion criterion**: `ssh root@<ip>` works, `just nixos-update <name>`
 passes.
 
-**Details**: [ADD-MACHINE.md](./ADD-MACHINE.md), [PROXMOX-VM.md](./PROXMOX-VM.md).
+**Details**: [ADD-MACHINE.md](./ADD-MACHINE.md),
+[PROXMOX-VM.md](./PROXMOX-VM.md).
 
 ## Step 4 — k3s ✅
 
@@ -139,16 +141,16 @@ just k3s-kubeconfig <name>        # ~/.kube/<name>.yml, context <name>
 kubectl get nodes
 ```
 
-**Completion criterion**: the node is `Ready` and the isolation tests pass
-(« Validation » in the feature doc).
+**Completion criterion**: the node is `Ready` and the isolation tests pass («
+Validation » in the feature doc).
 
 **Details**: [features/k3s.md](./features/k3s.md),
 [K3S-ACCESS.md](./K3S-ACCESS.md).
 
-## Step 5 — Flux: prerequisite of the applications 🔧
+## Step 5 — Flux: prerequisite of the applications ✅
 
-**Result**: Flux installed by Nix, continuously applying the cluster folder
-from Git. From here on, **everything running in the cluster is declared in
+**Result**: Flux installed by Nix, continuously applying the cluster folder from
+Git. From here on, **everything running in the cluster is declared in
 `kubernetes/`**, nothing is applied by hand anymore.
 
 ```nix
@@ -173,18 +175,19 @@ flux check
 flux get kustomizations
 ```
 
-**Completion criterion**: `flux check` passes, the `flux-system`
-Kustomization is `Ready` on the last commit of `main`.
+**Completion criterion**: `flux check` passes, the `flux-system` Kustomization
+is `Ready` on the last commit of `main`.
 
-**Details**: [features/k3s.md](./features/k3s.md) (Flux section),
+**Details**: [FLUX.md](./FLUX.md) (managing Flux),
+[features/k3s.md](./features/k3s.md) (Flux section),
 [features/flux.md](./features/flux.md).
 
 ## Step 6 — Shared cluster infrastructure 🚧
 
 > Not in place yet. What follows describes the target.
 
-**Result**: the base the applications need, without rewriting it for each
-one: certificates, DNS, backups, databases, monitoring.
+**Result**: the base the applications need, without rewriting it for each one:
+certificates, DNS, backups, databases, monitoring.
 
 Planned tree:
 
@@ -203,23 +206,24 @@ kubernetes/
 Rule: **no stateful application before a restore has been proven** on a new
 cluster.
 
-**Completion criterion**: a stateful test application is restored
-automatically on a rebuilt cluster.
+**Completion criterion**: a stateful test application is restored automatically
+on a rebuilt cluster.
 
-**Details**: [INFRA.md](../INFRA.md) (« What Flux manages », « Data and
-backups »), [K3S-BACKUP.md](./K3S-BACKUP.md).
+**Details**: [INFRA.md](../INFRA.md) (« What Flux manages », « Data and backups
+»), [K3S-BACKUP.md](./K3S-BACKUP.md).
 
-## Step 7 — Applications through Flux 🚧
+## Step 7 — Applications through Flux 🔧
 
-> Not in place yet. First planned application: it-tools (no data).
+> First application deployed: it-tools (no data,
+> [kubernetes/apps/base/it-tools](../kubernetes/apps/base/it-tools/helmrelease.yaml)).
+> Still to do: DNS name to the cluster, HTTPS (step 6), Renovate.
 
 **Result**: an application deployed by Flux, updated by Renovate (one PR per
 version), shown in the [list of features](./all-features.md).
 
-An application = a folder `kubernetes/apps/<app>/` with its `HelmRelease`:
-the official chart when there is one, otherwise the generic bjw-s
-`app-template` chart. The `homelab/*` annotations feed the docs
-(`just doc-update`).
+An application = a folder `kubernetes/apps/<app>/` with its `HelmRelease`: the
+official chart when there is one, otherwise the generic bjw-s `app-template`
+chart. The `homelab/*` annotations feed the docs (`just doc-update`).
 
 Example (not deployed yet, indicative versions):
 
@@ -238,28 +242,29 @@ spec:
   chart:
     spec:
       chart: app-template
-      version: 4.0.0                # followed by Renovate, shown as the version
-      sourceRef: {kind: HelmRepository, name: bjw-s}
-  values: {}                        # image, service, ingress
+      version: 4.0.0 # followed by Renovate, shown as the version
+      sourceRef: { kind: HelmRepository, name: bjw-s }
+  values: {} # image, service, ingress
 ```
 
-Then enable it in the cluster (`kubernetes/clusters/<cluster>/`), commit,
-merge: Flux deploys it.
+Then enable it in the cluster (`kubernetes/clusters/<cluster>/`), commit, merge:
+Flux deploys it.
 
-**Completion criterion**: the application answers on its domain; destroying
-and rebuilding the cluster redeploys it without intervention.
+**Completion criterion**: the application answers on its domain; destroying and
+rebuilding the cluster redeploys it without intervention.
 
-**Details**: [features/flux.md](./features/flux.md), [INFRA.md](../INFRA.md)
-(« Update chain of an app »).
+**Details**: [FLUX.md](./FLUX.md) (« Adding an application »),
+[features/flux.md](./features/flux.md), [INFRA.md](../INFRA.md) (« Update chain
+of an app »).
 
 ---
 
 ## Afterwards
 
-| Need | How |
-|---|---|
-| Update a NixOS machine (and k3s, Flux) | `just nixos-update <name>` |
-| Update Proxmox | `just pve-upgrade <node>` |
-| Update an application | Renovate PR, merge, Flux applies |
-| Change the hardware of a VM | `vms.tf`, then `just tofu proxmox plan` / `apply` ([PROXMOX-VM.md](./PROXMOX-VM.md)) |
-| Rebuild | same steps, same order, then restore the data ([INFRA.md](../INFRA.md), « Rebuild ») |
+| Need                                   | How                                                                                  |
+| -------------------------------------- | ------------------------------------------------------------------------------------ |
+| Update a NixOS machine (and k3s, Flux) | `just nixos-update <name>`                                                           |
+| Update Proxmox                         | `just pve-upgrade <node>`                                                            |
+| Update an application                  | Renovate PR, merge, Flux applies                                                     |
+| Change the hardware of a VM            | `vms.tf`, then `just tofu proxmox plan` / `apply` ([PROXMOX-VM.md](./PROXMOX-VM.md)) |
+| Rebuild                                | same steps, same order, then restore the data ([INFRA.md](../INFRA.md), « Rebuild ») |
