@@ -39,12 +39,12 @@
 
 ## What is k3s?
 
-[k3s](https://k3s.io) is a lightweight Kubernetes distribution. In this
-homelab each cluster is a **single node** k3s server in its own VM:
-`k3s-priv-01` (internal applications, INFRA VLAN), later `k3s-pub-01` (DMZ).
-NixOS installs and configures k3s; the applications are deployed by Flux from
-`kubernetes/` (see [INFRA.md](../../INFRA.md), « Layer 3: k3s + Flux +
-Helm »). Daily use (kubectl, k9s): [K3S-ACCESS.md](../K3S-ACCESS.md).
+[k3s](https://k3s.io) is a lightweight Kubernetes distribution. In this homelab
+each cluster is a **single node** k3s server in its own VM: `k3s-priv-01`
+(internal applications, INFRA VLAN), later `k3s-pub-01` (DMZ). NixOS installs
+and configures k3s; the applications are deployed by Flux from `kubernetes/`
+(see [INFRA.md](../../INFRA.md), « Layer 3: k3s + Flux + Helm »). Daily use
+(kubectl, k9s): [K3S-ACCESS.md](../K3S-ACCESS.md).
 
 ## How it is deployed
 
@@ -53,10 +53,10 @@ Helm »). Daily use (kubectl, k9s): [K3S-ACCESS.md](../K3S-ACCESS.md).
   `local-path` storage, metrics-server, CoreDNS.
 - **Pinned minor version** (`package`, default `pkgs.k3s_1_36`): upgrade one
   minor at a time.
-- Cluster token in clan vars (generator `k3s`), Kubernetes Secrets encrypted
-  at rest (`--secrets-encryption`), kubeconfig `/etc/rancher/k3s/k3s.yaml`
-  readable by root only. `KUBECONFIG` is set for root on the node: `kubectl`
-  and `k9s` work from SSH or the Proxmox console.
+- Cluster token in clan vars (generator `k3s`), Kubernetes Secrets encrypted at
+  rest (`--secrets-encryption`), kubeconfig `/etc/rancher/k3s/k3s.yaml` readable
+  by root only. `KUBECONFIG` is set for root on the node: `kubectl` and `k9s`
+  work from SSH or the Proxmox console.
 - Graceful node shutdown: pods are stopped cleanly when the VM shuts down.
 
 ## Storage
@@ -73,13 +73,13 @@ snapshot. k3s only starts once this path is mounted (`RequiresMountsFor`).
 The node has a single NIC (INFRA.md, « Network plan »). Four mechanisms, all
 declared by the feature:
 
-| What | Rule | Mechanism |
-|---|---|---|
-| API (6443) | only from `apiAllowedSources` (admin workstation) | NixOS firewall |
-| Ingress (Traefik, 80/443 on the node IP) | only from `ingressAllowedSources` (and the pods) | nftables table `k3s-isolation`: klipper forwards these ports to Traefik with DNAT, the INPUT firewall never sees them |
-| Pods → private networks (`192.168.0.0/16`, `172.16.0.0/12`, `10.0.0.0/8`) | denied, except `podEgress.allowed` (default: DNS to the node's name servers) | nftables table `k3s-isolation`, FORWARD hook, before the NAT: host processes (restic, k3s) are not concerned |
-| Pods → the node itself | only 6443 (API) and 10250 (kubelet, metrics-server); no SSH | nftables table `k3s-isolation`, INPUT hook: the k3s network policy controller (kube-router) accepts pod traffic in INPUT before the NixOS firewall, which never sees it |
-| Pods that would bypass the above (`hostNetwork`, privileged…) | refused | Pod Security Admission, `baseline` on every namespace except `kube-system` |
+| What                                                                      | Rule                                                                         | Mechanism                                                                                                                                                               |
+| ------------------------------------------------------------------------- | ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| API (6443)                                                                | only from `apiAllowedSources` (admin workstation)                            | NixOS firewall                                                                                                                                                          |
+| Ingress (Traefik, 80/443 on the node IP)                                  | only from `ingressAllowedSources` (and the pods)                             | nftables table `k3s-isolation`: klipper forwards these ports to Traefik with DNAT, the INPUT firewall never sees them                                                   |
+| Pods → private networks (`192.168.0.0/16`, `172.16.0.0/12`, `10.0.0.0/8`) | denied, except `podEgress.allowed` (default: DNS to the node's name servers) | nftables table `k3s-isolation`, FORWARD hook, before the NAT: host processes (restic, k3s) are not concerned                                                            |
+| Pods → the node itself                                                    | only 6443 (API) and 10250 (kubelet, metrics-server); no SSH                  | nftables table `k3s-isolation`, INPUT hook: the k3s network policy controller (kube-router) accepts pod traffic in INPUT before the NixOS firewall, which never sees it |
+| Pods that would bypass the above (`hostNetwork`, privileged…)             | refused                                                                      | Pod Security Admission, `baseline` on every namespace except `kube-system`                                                                                              |
 
 Pods keep Internet access, the other pods and the cluster services.
 
@@ -87,8 +87,7 @@ Among the pods, who may use an exception (`podEgress.allowed`) is decided by
 NetworkPolicies, applied by the k3s embedded controller.
 
 The nftables table is loaded by `k3s-isolation.service`, before k3s. A drop in
-this table is final, whatever k3s/flannel accept in their own iptables
-chains.
+this table is final, whatever k3s/flannel accept in their own iptables chains.
 
 ## Configuration
 
@@ -120,20 +119,19 @@ just k3s-kubeconfig <MACHINE>     # kubeconfig on the admin workstation
 ## Flux (optional)
 
 `flux.enable` installs [Flux](https://fluxcd.io) and connects it to a folder of
-a Git repository. Nix only starts Flux; everything else in the cluster
-(infra, applications) is declared in that folder and applied by Flux.
+a Git repository. Nix only starts Flux; everything else in the cluster (infra,
+applications) is declared in that folder and applied by Flux.
 
 - **Install**: the manifests come from `flux install --export`, run at build
   time with the `fluxcd` CLI of nixpkgs (no network, Flux version =
   `pkgs.fluxcd.version`, follows `flake.lock`). k3s applies them from its
   manifests folder (`services.k3s.manifests`), at start and on change.
-- **Sync**: a `GitRepository` (`url`, `branch`) and a `Kustomization`
-  (`path`, `prune = true`), both named `flux-system`. Public repository: no
-  credentials.
-- **SOPS** (`flux.sops.enable`, default on): an age key in clan vars
-  (generator `k3s-flux-age`), put in the cluster as the secret
-  `flux-system/sops-age` by `k3s-flux-sops.service`, never through the Nix
-  store. The Kustomization decrypts the SOPS files with it.
+- **Sync**: a `GitRepository` (`url`, `branch`) and a `Kustomization` (`path`,
+  `prune = true`), both named `flux-system`. Public repository: no credentials.
+- **SOPS** (`flux.sops.enable`, default on): an age key in clan vars (generator
+  `k3s-flux-age`), put in the cluster as the secret `flux-system/sops-age` by
+  `k3s-flux-sops.service`, never through the Nix store. The Kustomization
+  decrypts the SOPS files with it.
 
 ```nix
 homelab.features.k3s.flux = {
@@ -154,20 +152,23 @@ Flux follows `branch` on the remote repository: a change is seen once it is
 **pushed** (and merged, for `main`). To test a branch before merging, set
 `branch` to it temporarily.
 
-Encrypting a secret for this cluster: add a rule to `.sops.yaml` for the
-cluster folder, with the public key of its Flux:
+Encrypting a secret for this cluster: add a rule to `.sops.yaml` for the cluster
+folder, with the public key of its Flux:
 
 ```yaml
-- path_regex: kubernetes/clusters/private/.*\.sops\.yaml$
+- path_regex: kubernetes/(clusters|infra|apps)/private/.*\.sops\.yaml$
   encrypted_regex: ^(data|stringData)$
   key_groups:
     - age:
         - *badele
-        - age1…   # clan vars get k3s-priv-01 k3s-flux-age/pub
+        - age1… # clan vars get k3s-priv-01 k3s-flux-age/pub
 ```
 
-Upgrading Flux: it follows nixpkgs (`flake.lock`). After a nixpkgs update,
-the new manifests are applied at the next deployment.
+Upgrading Flux: it follows nixpkgs (`flake.lock`). After a nixpkgs update, the
+new manifests are applied at the next deployment.
+
+Managing what Flux applies (layout of `kubernetes/`, adding an app or a secret,
+troubleshooting): [FLUX.md](../FLUX.md).
 
 ## Administration
 
@@ -181,9 +182,9 @@ nft list table inet k3s-isolation      # the isolation rules
 journalctl -u k3s -e
 ```
 
-Aliases: `@service-k3s-{journal,status,restart,nodes,pods,isolation}`, and
-with Flux `@service-k3s-flux` (`flux get all -A`) and
-`@service-k3s-flux-reconcile` (apply the last commit now).
+Aliases: `@service-k3s-{journal,status,restart,nodes,pods,isolation}`, and with
+Flux `@service-k3s-flux` (`flux get all -A`) and `@service-k3s-flux-reconcile`
+(apply the last commit now).
 
 ## Upgrading k3s
 
@@ -195,15 +196,15 @@ Change `package` to the next minor (`pkgs.k3s_1_37`), deploy, check
 Run on `k3s-priv-01` (2026-12-26), from badxps, all passed. Rerun them after a
 change of the feature or a k3s upgrade.
 
-| # | Test | Command | Expected |
-|---|---|---|---|
-| 1 | Cluster up, secrets encrypted, kubeconfig private | `kubectl get nodes`; on the node: `k3s secrets-encrypt status`, `stat -c %a /etc/rancher/k3s/k3s.yaml` | `Ready`; `Enabled`; `600` |
-| 2 | API refused from another source | from constellation (INFRA, not in `apiAllowedSources`): `curl -m5 -sk https://<node>:6443/livez` | timeout (`rc=28`), while `ping` answers |
-| 3 | Pod egress | `kubectl run nettest --rm -it --restart=Never --image=docker.io/nicolaka/netshoot -- bash`, then `curl -sI https://github.com`, `nslookup github.com`, `curl -m5 http://192.168.244.1`, `nc -zv -w3 <node> 22`, `nc -zv -w3 <node> 6443` | Internet and DNS OK; private network and SSH of the node: timeout; API: OK |
-| 4 | Ingress | `curl http://<node>` from the LAN; the same from pve-01 (MGMT) | `404 page not found` (Traefik); timeout from MGMT, while `ping` answers |
-| 5 | Pod Security | `kubectl run hn --image=docker.io/library/busybox --restart=Never --dry-run=server --overrides='{"apiVersion":"v1","spec":{"hostNetwork":true}}' -- true`, then the same with `-n kube-system` | `Forbidden … baseline … host namespaces`; created in `kube-system` (exempted) |
-| — | Nothing broken | `kubectl get pods -A`, `kubectl top nodes`, `flux check` | all Running, metrics shown, all checks passed |
+| #   | Test                                              | Command                                                                                                                                                                                                                                  | Expected                                                                      |
+| --- | ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| 1   | Cluster up, secrets encrypted, kubeconfig private | `kubectl get nodes`; on the node: `k3s secrets-encrypt status`, `stat -c %a /etc/rancher/k3s/k3s.yaml`                                                                                                                                   | `Ready`; `Enabled`; `600`                                                     |
+| 2   | API refused from another source                   | from constellation (INFRA, not in `apiAllowedSources`): `curl -m5 -sk https://<node>:6443/livez`                                                                                                                                         | timeout (`rc=28`), while `ping` answers                                       |
+| 3   | Pod egress                                        | `kubectl run nettest --rm -it --restart=Never --image=docker.io/nicolaka/netshoot -- bash`, then `curl -sI https://github.com`, `nslookup github.com`, `curl -m5 http://192.168.244.1`, `nc -zv -w3 <node> 22`, `nc -zv -w3 <node> 6443` | Internet and DNS OK; private network and SSH of the node: timeout; API: OK    |
+| 4   | Ingress                                           | `curl http://<node>` from the LAN; the same from pve-01 (MGMT)                                                                                                                                                                           | `404 page not found` (Traefik); timeout from MGMT, while `ping` answers       |
+| 5   | Pod Security                                      | `kubectl run hn --image=docker.io/library/busybox --restart=Never --dry-run=server --overrides='{"apiVersion":"v1","spec":{"hostNetwork":true}}' -- true`, then the same with `-n kube-system`                                           | `Forbidden … baseline … host namespaces`; created in `kube-system` (exempted) |
+| —   | Nothing broken                                    | `kubectl get pods -A`, `kubectl top nodes`, `flux check`                                                                                                                                                                                 | all Running, metrics shown, all checks passed                                 |
 
-Test 3 found that the k3s network policy controller accepts pod traffic in
-INPUT before the NixOS firewall (a pod could reach SSH on the node): pods →
-node is now filtered by the nftables `input` chain (see « Network isolation »).
+Test 3 found that the k3s network policy controller accepts pod traffic in INPUT
+before the NixOS firewall (a pod could reach SSH on the node): pods → node is
+now filtered by the nftables `input` chain (see « Network isolation »).

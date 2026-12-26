@@ -1,0 +1,291 @@
+# Flux — managing the k3s clusters
+
+Flux applies the content of `kubernetes/` to the k3s clusters: everything that
+runs in a cluster is declared in Git, a merge on `main` is a deployment. This
+page explains the layout of `kubernetes/` and the daily operations: add an
+application, add a secret, follow, suspend, roll back, troubleshoot.
+
+- Installation of Flux (by Nix, k3s feature):
+  [features/k3s.md](./features/k3s.md), « Flux (optional) ».
+- Access to a cluster (kubeconfig, kubectl, k9s):
+  [K3S-ACCESS.md](./K3S-ACCESS.md).
+- Architecture and choices: [INFRA.md](../INFRA.md), « Layer 3: k3s + Flux +
+  Helm ».
+
+## How it works
+
+```
+k3s feature (Nix)             Git: main                         cluster
+flux install --export   →     GitRepository flux-system   →     source-controller fetches main (1 min)
+GitRepository +               Kustomization flux-system   →     kustomize-controller applies
+Kustomization flux-system       = kubernetes/clusters/<c>         kubernetes/clusters/<c> (5 min)
+```
+
+- Nix only installs Flux and declares the root objects (`GitRepository` and
+  `Kustomization` named `flux-system`, pointing to
+  `kubernetes/clusters/<cluster>`). Everything else is in Git.
+- Flux reads the **remote** repository: a change is seen once it is pushed **and
+  merged on `main`** (the branch of the k3s feature).
+- `prune: true` everywhere: an object removed from Git is removed from the
+  cluster.
+- Never `kubectl apply` / `kubectl edit` an object managed by Flux: it is
+  overwritten at the next reconciliation.
+
+## Layout of `kubernetes/`
+
+```
+kubernetes/
+├── clusters/
+│   └── private/                    # root of the k3s-priv-01 cluster (Kustomization flux-system)
+│       ├── kustomization.yaml      # resources: infra.yaml, apps.yaml
+│       ├── infra.yaml              # Flux Kustomization "infra" → kubernetes/infra/private
+│       └── apps.yaml               # Flux Kustomization "apps"  → kubernetes/apps/private (dependsOn infra)
+├── infra/
+│   ├── base/                       # shared by every cluster, never a secret
+│   │   └── sources/                # chart sources (OCIRepository app-template)
+│   └── private/                    # what the private cluster takes from base/ + its own secrets
+│       ├── kustomization.yaml
+│       └── sops-canary.sops.yaml
+└── apps/
+    ├── base/
+    │   └── it-tools/               # one folder per application: namespace, HelmRelease
+    └── private/
+        └── kustomization.yaml      # the applications enabled on the private cluster
+```
+
+| Level                | Flux object                       | Applied                                           | Contains                                                                                         |
+| -------------------- | --------------------------------- | ------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `clusters/<cluster>` | Kustomization `flux-system` (Nix) | first                                             | only the two Kustomizations below                                                                |
+| `infra/<cluster>`    | Kustomization `infra`             | after `flux-system`                               | shared base: chart sources, later cert-manager, external-dns, VolSync, CloudNativePG, monitoring |
+| `apps/<cluster>`     | Kustomization `apps`              | once `infra` is Ready (`dependsOn`, `wait: true`) | the applications                                                                                 |
+
+`base/` holds the definitions, `<cluster>/` decides what a cluster runs (and
+patches it: domain, size…). A future public cluster gets `clusters/public`,
+`infra/public`, `apps/public`, reusing the same `base/`.
+
+The `infra` and `apps` Kustomizations decrypt the SOPS secrets with the age key
+of the cluster (secret `flux-system/sops-age`, put by the k3s feature).
+
+## Following Flux
+
+The `flux` CLI is in the devshell (same version as the cluster) and on the node.
+From the admin workstation (context of the cluster):
+
+```bash
+flux check                                  # controllers and CRDs
+flux get all -A                             # everything: sources, Kustomizations, HelmReleases
+flux get kustomizations                     # flux-system, infra, apps: READY True, last revision of main
+flux get helmreleases -A                    # one line per application
+flux events -A                              # what happened recently
+flux logs --level=error                     # controller errors
+```
+
+All the Kustomizations and HelmReleases must be `READY True` on the last commit
+of `main` (`main@sha1:…`).
+
+### Applying a commit now
+
+Flux checks `main` every minute and reapplies every 5 to 10 minutes. To apply a
+merge immediately:
+
+```bash
+flux reconcile kustomization flux-system --with-source   # fetch main, then apply the root
+flux reconcile kustomization apps                         # then a given layer
+flux reconcile helmrelease it-tools -n it-tools           # or a given application
+```
+
+## Adding an application
+
+Example: `it-tools`
+([kubernetes/apps/base/it-tools](../kubernetes/apps/base/it-tools/helmrelease.yaml)).
+
+1. **Choose the chart**: the official chart when there is one (with its
+   `HelmRepository` or `OCIRepository` in `infra/base/sources/`), otherwise the
+   generic bjw-s `app-template` (already in `infra/base/sources/`). Pin the
+   image tag (never `latest`): Renovate will update it.
+
+2. **Create `kubernetes/apps/base/<app>/`**:
+
+   ```yaml
+   # namespace.yaml
+   apiVersion: v1
+   kind: Namespace
+   metadata:
+     name: <app>
+     labels:
+       # restricted when the image runs as non-root without capabilities,
+       # otherwise remove the label (the cluster default is baseline)
+       pod-security.kubernetes.io/enforce: restricted
+   ```
+
+   ```yaml
+   # helmrelease.yaml (app-template)
+   apiVersion: helm.toolkit.fluxcd.io/v2
+   kind: HelmRelease
+   metadata:
+     name: <app>
+     namespace: <app>
+     annotations: # shown in docs/all-features.md (features/flux.md)
+       homelab/description: <one line>
+       homelab/category: <category of all-features.md>
+       homelab/url: <project page>
+   spec:
+     interval: 1h
+     chartRef:
+       kind: OCIRepository
+       name: app-template
+       namespace: flux-system
+     install:
+       remediation: { retries: 3 }
+     upgrade:
+       remediation: { retries: 3 }
+     values:
+       controllers:
+         <app>:
+           containers:
+             app:
+               image: { repository: <registry/image>, tag: <version> }
+               probes:
+                 { liveness: { enabled: true }, readiness: { enabled: true } }
+               resources:
+                 requests: { cpu: 10m, memory: 32Mi }
+                 limits: { memory: 128Mi }
+               securityContext:
+                 allowPrivilegeEscalation: false
+                 capabilities: { drop: ["ALL"] }
+       defaultPodOptions:
+         securityContext:
+           runAsNonRoot: true
+           runAsUser: <uid of the image>
+           seccompProfile: { type: RuntimeDefault }
+       service:
+         app:
+           controller: <app>
+           ports:
+             http: { port: <port of the image> }
+       ingress:
+         app:
+           className: traefik
+           hosts:
+             - host: <app>.ma-cabane.net
+               paths:
+                 - path: /
+                   service: { identifier: app, port: http }
+   ```
+
+   ```yaml
+   # kustomization.yaml
+   apiVersion: kustomize.config.k8s.io/v1beta1
+   kind: Kustomization
+   resources:
+     - namespace.yaml
+     - helmrelease.yaml
+   ```
+
+   The uid and the port of an image: `podman inspect <image>` (`User`,
+   `ExposedPorts`), or the documentation of the image.
+
+3. **Enable it on the cluster**: add `../base/<app>` to the `resources` of
+   `kubernetes/apps/private/kustomization.yaml`.
+
+4. **Check before committing**:
+
+   ```bash
+   kubectl kustomize kubernetes/apps/private >/dev/null        # the tree builds
+   # render the chart with the values of the HelmRelease
+   python3 -c 'import sys,yaml; print(yaml.safe_dump(yaml.safe_load(open(sys.argv[1]))["spec"]["values"]))' \
+     kubernetes/apps/base/<app>/helmrelease.yaml > /tmp/values.yaml
+   helm template <app> oci://ghcr.io/bjw-s-labs/helm/app-template --version <version> -n <app> -f /tmp/values.yaml
+   ```
+
+5. **Branch, PR, merge**, then
+   `flux reconcile kustomization flux-system --with-source` and:
+
+   ```bash
+   flux get helmreleases -n <app>
+   kubectl -n <app> get pods,ingress
+   curl -s -H 'Host: <app>.ma-cabane.net' http://<node IP> | head
+   ```
+
+6. **Document**: `just doc-update` (the HelmRelease annotations feed
+   `docs/all-features.md`).
+
+The DNS name must point to the node IP (192.168.244.48 for k3s-priv-01) for
+browsers; until external-dns is in place, test with the `Host` header as above.
+
+## Adding a secret
+
+Secrets are SOPS files encrypted in Git, decrypted in the cluster by Flux. Only
+`data` / `stringData` are encrypted (`.sops.yaml` rule for
+`kubernetes/(clusters|infra|apps)/<cluster>/`): the object stays readable in
+reviews.
+
+```bash
+# 1. write the Secret in clear, in the folder of the cluster (never in base/)
+cat > kubernetes/apps/private/<app>-secret.sops.yaml <<'EOF'
+apiVersion: v1
+kind: Secret
+metadata:
+  name: <app>-secret
+  namespace: <app>
+stringData:
+  PASSWORD: <value>
+EOF
+# 2. encrypt it in place (admin key + Flux key of the cluster)
+sops --encrypt --in-place kubernetes/apps/private/<app>-secret.sops.yaml
+# 3. add it to the resources of kubernetes/apps/private/kustomization.yaml, commit
+```
+
+- Edit later: `sops kubernetes/apps/private/<app>-secret.sops.yaml` (decrypted
+  in `$EDITOR`, re-encrypted on save).
+- Never commit the clear file: run `sops --encrypt` before `git add`, and check
+  that the values are `ENC[…]`.
+- **Every secret that data depend on** (database password, encryption key) is
+  defined here, never generated by a chart: otherwise a rebuilt cluster cannot
+  read its restored data ([K3S-BACKUP.md](./K3S-BACKUP.md)). In the Helm values,
+  use the `existingSecret` option of the chart.
+- New cluster: add its Flux public key to `.sops.yaml`
+  (`clan vars get <node> k3s-flux-age/pub`) and a rule for its folders, then
+  `sops updatekeys <file>` on the existing files it must read.
+
+**SOPS canary**: `kubernetes/infra/private/sops-canary.sops.yaml` is an
+encrypted Secret with no real data. If decryption works, it exists in the
+cluster:
+
+```bash
+kubectl -n flux-system get secret sops-canary -o jsonpath='{.data.canary}' | base64 -d   # → flux-decrypts-sops
+```
+
+## Changing, rolling back, removing
+
+| Need                                                            | How                                                                                                                                                                   |
+| --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Update an application                                           | change the image tag (or chart version) in Git, merge; normally a Renovate PR                                                                                         |
+| Roll back                                                       | `git revert <commit>`, merge: Flux goes back to the previous version                                                                                                  |
+| Remove an application                                           | remove it from `apps/<cluster>/kustomization.yaml` (and its folder if no cluster uses it), merge: Flux deletes its objects (`prune`), **including its PVCs and data** |
+| Stop Flux from touching an application (manual troubleshooting) | `flux suspend helmrelease <app> -n <app>`, then `flux resume helmrelease <app> -n <app>`                                                                              |
+| Stop a whole layer                                              | `flux suspend kustomization apps` / `flux resume kustomization apps`                                                                                                  |
+
+A suspension is not in Git: always resume afterwards (`flux get all -A` shows
+`SUSPENDED True`).
+
+## Troubleshooting
+
+| Symptom                                     | Where to look                                                             | Usual cause                                                                                                                                                                    |
+| ------------------------------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `flux-system` not Ready, « path not found » | `flux get kustomizations`                                                 | the cluster folder is not on `main` yet (merge the PR)                                                                                                                         |
+| `GitRepository` not Ready                   | `flux get sources git`                                                    | network from the node to GitHub, branch name                                                                                                                                   |
+| `infra` / `apps` not Ready                  | `kubectl -n flux-system describe kustomization <name>`                    | invalid manifest (`kubectl kustomize` locally), missing namespace, `dependsOn` not Ready                                                                                       |
+| « failed to decrypt » / sops error          | `flux events --for Kustomization/infra`                                   | the file is not encrypted for the Flux key of this cluster (`.sops.yaml`, `sops updatekeys`), or `flux-system/sops-age` missing (`systemctl status k3s-flux-sops` on the node) |
+| HelmRelease not Ready                       | `flux get helmreleases -A`, `kubectl -n <app> describe helmrelease <app>` | wrong values (render with `helm template`), chart not found (`flux get sources oci -A`)                                                                                        |
+| HelmRelease Ready but the pod fails         | `kubectl -n <app> get pods`, `describe pod`, `logs`                       | image tag, port, probes, uid (Pod Security `restricted` refuses root)                                                                                                          |
+| Pod refused « violates PodSecurity »        | `kubectl -n <app> get events`                                             | the image needs root or capabilities: fix the `securityContext`, or remove the `restricted` label of the namespace                                                             |
+| HelmRelease stuck after failures            | `flux get helmreleases -n <app>`                                          | `flux suspend` then `flux resume` the HelmRelease to retry                                                                                                                     |
+
+## Upgrading Flux
+
+Flux follows nixpkgs (`pkgs.fluxcd`, `flake.lock`): after a nixpkgs update,
+`just nixos-update <node>` applies the new manifests, and the CLI of the
+devshell follows the same version. The
+`✗ flux X <Y (new CLI version is available)` line of `flux check` only compares
+with the last GitHub release.

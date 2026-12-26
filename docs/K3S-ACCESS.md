@@ -1,24 +1,24 @@
 # k3s — using a cluster (kubectl, k9s)
 
-This document explains how to connect to a k3s cluster of the homelab and use
-it day to day with **kubectl** and **k9s**. It applies to every cluster
+This document explains how to connect to a k3s cluster of the homelab and use it
+day to day with **kubectl** and **k9s**. It applies to every cluster
 (`k3s-priv-01`, `k3s-pub-01`, `k3s-cloud-01`). Architecture:
 [INFRA.md](../INFRA.md) (« Layer 3: k3s + Flux + Helm »). Backups:
 [K3S-BACKUP.md](./K3S-BACKUP.md).
 
-> Status: k3s runs on `k3s-priv-01`, network isolation validated; Flux is
-> running, its cluster folder is not on `main` yet.
+> Status: k3s runs on `k3s-priv-01`, network isolation validated; Flux applies
+> `kubernetes/clusters/private` (first app: it-tools).
 
 ## Rule: Git first
 
 Cluster objects are managed by **Flux** from `kubernetes/`. kubectl and k9s are
 for **looking and troubleshooting**, not for changing things:
 
-| Action | How |
-|---|---|
-| Read (pods, logs, events, resources) | kubectl, k9s |
-| Troubleshoot (shell in a pod, port-forward, restart a pod) | kubectl, k9s |
-| Change an app, a config, a secret | **commit in `kubernetes/`**, Flux applies it |
+| Action                                                     | How                                          |
+| ---------------------------------------------------------- | -------------------------------------------- |
+| Read (pods, logs, events, resources)                       | kubectl, k9s                                 |
+| Troubleshoot (shell in a pod, port-forward, restart a pod) | kubectl, k9s                                 |
+| Change an app, a config, a secret                          | **commit in `kubernetes/`**, Flux applies it |
 
 A `kubectl edit` or `kubectl apply` on an object managed by Flux is overwritten
 at the next Flux run (a few minutes). k9s is therefore started read-only by
@@ -48,8 +48,8 @@ just k3s-kubeconfig k3s-priv-01
 ```
 
 It replaces the address `127.0.0.1` with the node IP, and the name `default`
-(the same in every k3s) with the machine name, so that several clusters can
-live side by side.
+(the same in every k3s) with the machine name, so that several clusters can live
+side by side.
 
 zsh automatically loads **all** the `~/.kube/*.yml` files into `KUBECONFIG`:
 open a new shell, then
@@ -82,9 +82,9 @@ kubens                       # list the namespaces; kubens monitoring to switch
 k --context k3s-pub-01 …     # one command on another cluster, without switching
 ```
 
-The prompt (Starship, `users/badele/base.nix`) always shows the current
-context: `⎈ k3s-priv-01 (namespace)` in blue, in **red** for an exposed
-cluster (`k3s-pub-*`). Look at it before any command that changes something.
+The prompt (Starship, `users/badele/base.nix`) always shows the current context:
+`⎈ k3s-priv-01 (namespace)` in blue, in **red** for an exposed cluster
+(`k3s-pub-*`). Look at it before any command that changes something.
 
 ### Looking
 
@@ -117,10 +117,11 @@ k delete pod <pod> -n <ns>                          # the pod is recreated by it
 
 ### Flux
 
-Flux applies the cluster folder in `kubernetes/clusters/` (option `flux` of
-the [k3s](./features/k3s.md) feature). The `flux` CLI is in the devshell, with
-the same version as the Flux of the cluster (same nixpkgs), and also on the
-node (`ssh root@<node> flux get all -A`):
+Flux applies the cluster folder in `kubernetes/clusters/` (option `flux` of the
+[k3s](./features/k3s.md) feature). Managing it (layout, adding an app or a
+secret, troubleshooting): [FLUX.md](./FLUX.md). The `flux` CLI is in the
+devshell, with the same version as the Flux of the cluster (same nixpkgs), and
+also on the node (`ssh root@<node> flux get all -A`):
 
 ```bash
 flux check                                    # controllers and CRDs
@@ -145,24 +146,24 @@ k9s --context k3s-priv-01 --readonly    # default: read-only
 k9s --context k3s-priv-01               # when you need to act (delete a pod…)
 ```
 
-| Key | Action |
-|---|---|
+| Key            | Action                                                                                                      |
+| -------------- | ----------------------------------------------------------------------------------------------------------- |
 | `:` + resource | go to a resource: `:pods`, `:deploy`, `:svc`, `:ingress`, `:pvc`, `:events`, `:ns`, `:ctx` (switch cluster) |
-| `0` | all namespaces |
-| `/` | filter the list |
-| `Enter` | go down (deploy → pods → containers); `Esc` to go back up |
-| `d` | describe |
-| `l` | logs (`0`: whole history, `w`: line wrap) |
-| `s` | shell in the container |
-| `Shift-F` | port-forward |
-| `Ctrl-D` | delete (disabled with `--readonly`) |
-| `e` | edit (avoid: Flux overwrites) |
-| `?` | all the keys |
+| `0`            | all namespaces                                                                                              |
+| `/`            | filter the list                                                                                             |
+| `Enter`        | go down (deploy → pods → containers); `Esc` to go back up                                                   |
+| `d`            | describe                                                                                                    |
+| `l`            | logs (`0`: whole history, `w`: line wrap)                                                                   |
+| `s`            | shell in the container                                                                                      |
+| `Shift-F`      | port-forward                                                                                                |
+| `Ctrl-D`       | delete (disabled with `--readonly`)                                                                         |
+| `e`            | edit (avoid: Flux overwrites)                                                                               |
+| `?`            | all the keys                                                                                                |
 
 ## Emergency access (without the network)
 
-If the API cannot be reached anymore (VM network, router, firewall): the
-Proxmox console gives a root shell on the node, and k3s embeds kubectl.
+If the API cannot be reached anymore (VM network, router, firewall): the Proxmox
+console gives a root shell on the node, and k3s embeds kubectl.
 
 ```bash
 ssh -t root@192.168.240.16 qm terminal <VM id>   # pve-01; Enter for the prompt, Ctrl+O to quit
@@ -177,11 +178,11 @@ k3s kubectl get pods -A
   missing from `adminSources` in the NixOS firewall of the node.
 - **`connection refused`**: k3s is not listening; on the node,
   `systemctl status k3s` and `journalctl -u k3s -e`.
-- **`x509: certificate is valid for …, not …`**: the address used is not in
-  the API certificate. Use the node IP (the one of the recipe), or add the name
-  to `--tls-san` in the k3s module.
+- **`x509: certificate is valid for …, not …`**: the address used is not in the
+  API certificate. Use the node IP (the one of the recipe), or add the name to
+  `--tls-san` in the k3s module.
 - **`Unauthorized`** or **`certificate signed by unknown authority`**: the
-  kubeconfig predates a rebuild or a renewal; run
-  `just k3s-kubeconfig <node>` again.
+  kubeconfig predates a rebuild or a renewal; run `just k3s-kubeconfig <node>`
+  again.
 - **`kubectl config get-contexts` is empty**: no `~/.kube/*.yml`, or shell
   opened before the recipe (open a new shell).
