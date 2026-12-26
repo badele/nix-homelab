@@ -10,7 +10,7 @@ spec:
   secretName: wildcard-ma-cabane-net-tls
   issuerRef:
     kind: ClusterIssuer
-    name: letsencrypt-staging # → letsencrypt once the staging certificate is Ready
+    name: letsencrypt # staging validated on 2026-12-26
   commonName: "*.ma-cabane.net"
   dnsNames:
     - "*.ma-cabane.net"
