@@ -207,11 +207,27 @@ Example: `it-tools`
    curl -s -H 'Host: <app>.ma-cabane.net' http://<node IP> | head
    ```
 
-6. **Document**: `just doc-update` (the HelmRelease annotations feed
-   `docs/all-features.md`).
+6. **Publish the name** (DNS and menu), in the machine of the cluster, like a
+   NixOS feature:
 
-The DNS name must point to the node IP (192.168.244.48 for k3s-priv-01) for
-browsers; until external-dns is in place, test with the `Host` header as above.
+   ```nix
+   # machines/k3s-priv-01/configuration.nix
+   homelab.features.k3s.apps.<app> = {
+     # serviceDomain = "<app>.ma-cabane.net";  # default; must match the Ingress host
+     publish.dns = [ "private" ];   # blocky (collect.dns) → node IP
+     publish.menu = [ "private" ];  # homepage (collect.menu)
+     category = "Essentials";
+     description = "…";
+   };
+   ```
+
+   Then `just nixos-update k3s-priv-01` and redeploy the blocky and homepage
+   hosts (they read the catalog of every machine at build time). If the app
+   moves from a NixOS host, remove its `publish.dns` there in the same commit:
+   otherwise blocky returns both addresses.
+
+7. **Document**: `just doc-update` (the HelmRelease annotations feed
+   `docs/all-features.md`).
 
 ## Adding a secret
 

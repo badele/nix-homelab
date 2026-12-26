@@ -449,6 +449,86 @@ in
         };
       };
 
+      apps = mkOption {
+        type = attrsOf (
+          submodule (
+            { name, ... }:
+            {
+              options = {
+                serviceDomain = mkOption {
+                  type = str;
+                  default = "${name}.${config.homelab.domain}";
+                  defaultText = literalExpression ''"<name>.''${config.homelab.domain}"'';
+                  description = "Host of the app's Ingress (kubernetes/apps/…)";
+                };
+
+                publish = {
+                  dns = mkOption {
+                    type = listOf str;
+                    default = [ ];
+                    example = [ "private" ];
+                    description = ''
+                      DNS scopes: the blocky instances with a matching collect.dns
+                      resolve serviceDomain to the node IP (Traefik).
+                    '';
+                  };
+
+                  menu = mkOption {
+                    type = listOf str;
+                    default = [ ];
+                    example = [ "private" ];
+                    description = ''
+                      Menu scopes: the homepage instances with a matching
+                      collect.menu show the app.
+                    '';
+                  };
+                };
+
+                displayName = mkOption {
+                  type = str;
+                  default = name;
+                  description = "Name shown in the menu";
+                };
+
+                category = mkOption {
+                  type = str;
+                  default = "Services";
+                  description = "Menu category";
+                };
+
+                icon = mkOption {
+                  type = str;
+                  default = name;
+                  description = "Homepage icon";
+                };
+
+                description = mkOption {
+                  type = str;
+                  default = "";
+                  description = "Description shown in the menu";
+                };
+              };
+            }
+          )
+        );
+        default = { };
+        example = literalExpression ''
+          {
+            it-tools = {
+              publish.dns = [ "private" ];
+              publish.menu = [ "private" ];
+              category = "Essentials";
+              description = "Handy online tools for developers";
+            };
+          }
+        '';
+        description = ''
+          Apps deployed by Flux on this cluster, published like the NixOS
+          features: DNS (blocky) and menu (homepage), both pointing to the node
+          IP. Flux deploys the app; this option only publishes its name.
+        '';
+      };
+
       extraFlags = mkOption {
         type = listOf str;
         default = [ ];
@@ -551,6 +631,38 @@ in
       };
 
       environment.etc."k3s/isolation.nft".source = nftRuleset;
+
+      ##########################################################################
+      # Apps deployed by Flux: DNS and menu entries (same registries as the
+      # NixOS features, collected by blocky and homepage)
+      ##########################################################################
+      homelab.domains.localEntries = mapAttrs' (
+        name: app:
+        nameValuePair "k3s-${name}" {
+          domain = app.serviceDomain;
+          service = name;
+          host = config.networking.hostName;
+          registerScope = app.publish.dns;
+          targetAddress = cfg.nodeIP;
+        }
+      ) (filterAttrs (_: app: app.publish.dns != [ ]) cfg.apps);
+
+      homelab.menus.localEntries = mapAttrs' (
+        name: app:
+        nameValuePair "k3s-${name}" {
+          service = name;
+          host = config.networking.hostName;
+          registerScope = app.publish.menu;
+          inherit (app)
+            displayName
+            category
+            icon
+            description
+            ;
+          href = "https://${app.serviceDomain}";
+          siteMonitor = "https://${app.serviceDomain}";
+        }
+      ) (filterAttrs (_: app: app.publish.menu != [ ]) cfg.apps);
 
       programs.bash.shellAliases = (mkServiceAliases appName) // {
         "@service-${appName}-nodes" = "kubectl get nodes -o wide";

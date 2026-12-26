@@ -170,6 +170,27 @@ new manifests are applied at the next deployment.
 Managing what Flux applies (layout of `kubernetes/`, adding an app or a secret,
 troubleshooting): [FLUX.md](../FLUX.md).
 
+### Publishing the apps (DNS, menu)
+
+Flux deploys the apps; their name is published by Nix, with the same registries
+as the NixOS features. `apps.<name>` adds a DNS entry (`publish.dns`, collected
+by blocky) and a menu entry (`publish.menu`, collected by homepage), both
+pointing to the node IP, where Traefik routes by host:
+
+```nix
+homelab.features.k3s.apps.it-tools = {
+  # serviceDomain = "it-tools.${config.homelab.domain}";  # default
+  publish.dns = [ "private" ];
+  publish.menu = [ "private" ];
+  category = "Essentials";
+  description = "Handy online tools for developers";
+};
+```
+
+The blocky and homepage hosts must be redeployed to see a change. A name
+published by two machines resolves to both addresses: when an app moves from a
+NixOS host to k3s, unpublish it there in the same commit.
+
 ## Administration
 
 On the node (root):
