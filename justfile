@@ -316,6 +316,83 @@ k3s-kubeconfig MACHINE:
     chmod 0600 "$out.tmp" && mv "$out.tmp" "$out"
     echo "$out written (cluster-admin, keep it private). Open a new shell, then: kubectl --context {{MACHINE}} get nodes"
 
+[doc('Security scan of a Flux app (kubernetes/*/base/APP): manifests as rendered (trivy config), then images (trivy image). Summary by default. ARGS, any order: a severity list (default HIGH,CRITICAL, images only), --detail (full report), other trivy image flags (--ignore-unfixed…)')]
+[group('k3s')]
+k8s-scan APP *ARGS:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    for tool in trivy helm python3; do
+      command -v "$tool" >/dev/null || { echo "error: $tool not found, load the devshell (nix develop)" >&2; exit 1; }
+    done
+    out="$(mktemp -d)"
+    trap 'rm -rf "$out"' EXIT
+    severity="HIGH,CRITICAL"
+    detail=false
+    args=()
+    for arg in {{ARGS}}; do
+      if [ "$arg" = "--detail" ]; then
+        detail=true
+      elif [[ "$arg" =~ ^(UNKNOWN|LOW|MEDIUM|HIGH|CRITICAL)(,(UNKNOWN|LOW|MEDIUM|HIGH|CRITICAL))*$ ]]; then
+        severity="$arg"
+      else
+        args+=("$arg")
+      fi
+    done
+    mkdir "$out/manifests"
+    images="$(python3 scripts/k8s_render.py "{{APP}}" "$out/manifests")"
+    # .trivyignore (repo root, read by trivy from the working directory):
+    # accepted findings, one ID per line with a comment explaining why
+    echo "=== {{APP}}: manifests (trivy config, every severity) ==="
+    if $detail; then
+      trivy config --quiet "$out/manifests"
+    else
+      # JSON in a file: a trivy error stops here, with its own message
+      trivy config --quiet --format json "$out/manifests" > "$out/config.json"
+      python3 scripts/trivy_summary.py config < "$out/config.json"
+    fi
+    for image in $images; do
+      echo "=== {{APP}}: image $image (trivy image, $severity) ==="
+      if $detail; then
+        trivy image --quiet --scanners vuln --severity "$severity" "${args[@]}" "$image"
+      else
+        trivy image --quiet --scanners vuln --severity "$severity" --format json "${args[@]}" "$image" > "$out/image.json"
+        python3 scripts/trivy_summary.py image < "$out/image.json"
+      fi
+    done
+    $detail || echo "(summary: add --detail for the full report)"
+
+[doc('Posture scan of a Flux app (kubernetes/*/base/APP) with kubescape: manifests as rendered, frameworks NSA, MITRE and CIS. Summary by default. ARGS, any order: --detail (full report), other kubescape scan flags (--severity-threshold=high…)')]
+[group('k3s')]
+k8s-kubescape APP *ARGS:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    for tool in kubescape helm python3; do
+      command -v "$tool" >/dev/null || { echo "error: $tool not found, load the devshell (nix develop)" >&2; exit 1; }
+    done
+    out="$(mktemp -d)"
+    trap 'rm -rf "$out"' EXIT
+    detail=false
+    args=()
+    for arg in {{ARGS}}; do
+      if [ "$arg" = "--detail" ]; then detail=true; else args+=("$arg"); fi
+    done
+    mkdir "$out/manifests"
+    python3 scripts/k8s_render.py "{{APP}}" "$out/manifests" > /dev/null
+    # --keep-local: nothing sent to the kubescape SaaS (controls are downloaded
+    # from the public regolibrary at each run)
+    scan=(kubescape scan framework nsa,mitre,cis-v1.12.0 "$out/manifests" --keep-local --logger warning)
+    echo "=== {{APP}}: manifests (kubescape, NSA, MITRE, CIS) ==="
+    if $detail; then
+      "${scan[@]}" "${args[@]}"
+    else
+      # messages in a file: shown only on failure (bad flag, threshold exceeded…)
+      rc=0
+      "${scan[@]}" --format json --output "$out/report.json" "${args[@]}" > "$out/log" 2>&1 || rc=$?
+      [ -s "$out/report.json" ] && python3 scripts/kubescape_summary.py "$out/report.json"
+      if [ "$rc" -ne 0 ]; then grep -m1 "^Error" "$out/log" >&2 || cat "$out/log" >&2; exit "$rc"; fi
+      echo "(summary: add --detail for the full report)"
+    fi
+
 ###############################################################################
 # Hetzner
 ###############################################################################
