@@ -1,0 +1,72 @@
+# it-tools: first application deployed by Flux (stateless, no data).
+# Same image as the NixOS feature on constellation (modules/nixos/features/it-tools).
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: it-tools
+  namespace: it-tools
+  annotations:
+    # docs/features/flux.md: shown in docs/all-features.md (just doc-update)
+    homelab/description: Collection of handy online tools for developers, with great UX
+    homelab/category: Essentials
+    homelab/display-name: it-tools
+    homelab/icon: it-tools
+    homelab/url: https://github.com/sharevb/it-tools
+spec:
+  interval: 1h
+  chartRef:
+    kind: OCIRepository
+    name: app-template
+    namespace: flux-system
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    remediation:
+      retries: 3
+  values:
+    controllers:
+      it-tools:
+        containers:
+          app:
+            image:
+              repository: ghcr.io/sharevb/it-tools
+              tag: 2025.10.12
+            probes:
+              liveness:
+                enabled: true
+              readiness:
+                enabled: true
+            resources:
+              requests:
+                cpu: 10m
+                memory: 32Mi
+              limits:
+                memory: 128Mi
+            securityContext:
+              allowPrivilegeEscalation: false
+              capabilities:
+                drop: ["ALL"]
+    defaultPodOptions:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+        runAsGroup: 101
+        seccompProfile:
+          type: RuntimeDefault
+    service:
+      app:
+        controller: it-tools
+        ports:
+          http:
+            port: 8080
+    ingress:
+      app:
+        className: traefik
+        hosts:
+          - host: it-tools.ma-cabane.net
+            paths:
+              - path: /
+                service:
+                  identifier: app
+                  port: http

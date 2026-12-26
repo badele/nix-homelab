@@ -189,6 +189,12 @@ All Available homelab features :
       </a>
     </td>
     <td align="center" width="16%">
+      <a href="/docs/all-features.md#essentials" title="Collection of handy online tools for developers, with great UX">
+        <img src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/it-tools.png" width="48" height="48" alt="it-tools (k8s)"/>
+        <br/>it-tools (k8s)
+      </a>
+    </td>
+    <td align="center" width="16%">
       <a href="/docs/all-features.md#core-services" title="Lightweight Kubernetes (single-node cluster)">
         <img src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/k3s.png" width="48" height="48" alt="k3s"/>
         <br/>k3s
@@ -206,14 +212,14 @@ All Available homelab features :
         <br/>Linkding
       </a>
     </td>
+  </tr>
+  <tr>
     <td align="center" width="16%">
       <a href="/docs/all-features.md#deprecated-services" title="Lightweight authentication server that provides an opinionated, simplified LDAP interface for authentication">
         <img src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/lldap.png" width="48" height="48" alt="LLDAP"/>
         <br/>LLDAP
       </a>
     </td>
-  </tr>
-  <tr>
     <td align="center" width="16%">
       <a href="/docs/all-features.md#core-services" title="MikroTik RouterOS management helpers">
         <img src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/mikrotik.png" width="48" height="48" alt="MikroTik"/>
@@ -244,14 +250,14 @@ All Available homelab features :
         <br/>Nix homelab summary
       </a>
     </td>
+  </tr>
+  <tr>
     <td align="center" width="16%">
       <a href="/docs/all-features.md#ai" title="Local LLM inference server">
         <img src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/ollama.png" width="48" height="48" alt="Ollama"/>
         <br/>Ollama
       </a>
     </td>
-  </tr>
-  <tr>
     <td align="center" width="16%">
       <a href="/docs/all-features.md#ai" title="Web interface for Ollama LLM management">
         <img src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/open-webui.png" width="48" height="48" alt="Open WebUI"/>
@@ -282,14 +288,14 @@ All Available homelab features :
         <br/>Proxmox VE
       </a>
     </td>
+  </tr>
+  <tr>
     <td align="center" width="16%">
       <a href="/docs/all-features.md#core-services" title="Hypervisor of the homelab: VMs (k3s, gpu) and LXC">
         <img src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/proxmox.png" width="48" height="48" alt="Proxmox VE"/>
         <br/>Proxmox VE
       </a>
     </td>
-  </tr>
-  <tr>
     <td align="center" width="16%">
       <a href="/docs/all-features.md#essentials" title="Internet Radio">
         <img src="https://raw.githubusercontent.com/pinpox/radio/4ebb907732a165dfd80b4147884536add4ee1384/static/icon-192.png" width="48" height="48" alt="Radio"/>
@@ -320,14 +326,14 @@ All Available homelab features :
         <br/>Tailscale
       </a>
     </td>
+  </tr>
+  <tr>
     <td align="center" width="16%">
       <a href="/docs/all-features.md#system-health" title="High-performance observability data pipeline">
         <img src="https://cdn.jsdelivr.net/gh/selfhst/icons/webp/vector.webp" width="48" height="48" alt="Vector"/>
         <br/>Vector
       </a>
     </td>
-  </tr>
-  <tr>
     <td align="center" width="16%">
       <a href="/docs/all-features.md#system-health" title="User friendly log database from VictoriaMetrics">
         <img src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/victoriametrics.png" width="48" height="48" alt="VictoriaLogs"/>
@@ -352,7 +358,6 @@ All Available homelab features :
         <br/>ZITADEL
       </a>
     </td>
-    <td width="16%"></td>
     <td width="16%"></td>
   </tr>
 </table>

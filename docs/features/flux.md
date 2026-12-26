@@ -53,8 +53,10 @@ commands: [k3s.md, « Flux »](./k3s.md#flux-optional). Daily use:
 
 Applications deployed by Flux appear in [all-features](../all-features.md)
 with the platform `k8s`. Their information comes from annotations of their
-`HelmRelease`, and their version from the chart version (the one Renovate
-updates):
+`HelmRelease`. Their version is the first image tag found in `spec.values`
+(generic charts like bjw-s `app-template`), otherwise the chart version: in
+both cases the value Renovate updates. Example:
+[kubernetes/apps/base/it-tools](../../kubernetes/apps/base/it-tools/helmrelease.yaml).
 
 ```yaml
 apiVersion: helm.toolkit.fluxcd.io/v2
@@ -65,12 +67,20 @@ metadata:
     homelab/description: Handy online tools for developers   # required
     homelab/category: Essentials
     homelab/icon: it-tools            # default: the name
-    homelab/url: https://it-tools.tech
+    homelab/url: https://github.com/sharevb/it-tools
 spec:
-  chart:
-    spec:
-      version: 1.2.3                  # shown as the version
+  values:
+    controllers:
+      it-tools:
+        containers:
+          app:
+            image:
+              repository: ghcr.io/sharevb/it-tools
+              tag: 2025.10.12         # shown as the version
 ```
+
+When the same name is also a NixOS feature (an app being migrated), both are
+listed, the Flux one suffixed with `(k8s)`.
 
 Then `just doc-update`, and optionally a page `docs/features/<name>.md`
 starting with the generated section (copy the first two lines of this page).

@@ -1,6 +1,8 @@
 # Private cluster (k3s-priv-01): applied by Flux (Kustomization flux-system,
-# declared by Nix in the k3s feature). Add the infra and the applications of
-# this cluster here.
+# declared by Nix in the k3s feature). It only declares the two layers of the
+# cluster, applied in this order: infra (shared base), then apps.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
-resources: []
+resources:
+  - infra.yaml
+  - apps.yaml
