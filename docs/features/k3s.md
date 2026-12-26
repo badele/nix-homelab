@@ -28,8 +28,8 @@
         <td><a href="https://k3s.io">https://k3s.io</a></td>
       </tr>
       <tr>
-        <th>Nix Homelab Module</th>
-        <td><a href="../../modules/features/k3s">modules/features/k3s</a></td>
+        <th>Source</th>
+        <td><a href="../../modules/nixos/features/k3s">modules/nixos/features/k3s</a></td>
       </tr>
     </tbody>
   </table>
@@ -43,7 +43,7 @@
 homelab each cluster is a **single node** k3s server in its own VM:
 `k3s-priv-01` (internal applications, INFRA VLAN), later `k3s-pub-01` (DMZ).
 NixOS installs and configures k3s; the applications are deployed by Flux from
-`kubernetes/` (see [INFRA.md](../../INFRA.md), « Couche 3 : k3s + Flux +
+`kubernetes/` (see [INFRA.md](../../INFRA.md), « Layer 3: k3s + Flux +
 Helm »). Daily use (kubectl, k9s): [K3S-ACCESS.md](../K3S-ACCESS.md).
 
 ## How it is deployed
@@ -70,7 +70,7 @@ snapshot. k3s only starts once this path is mounted (`RequiresMountsFor`).
 
 ## Network isolation
 
-The node has a single NIC (INFRA.md, « Plan réseau »). Four mechanisms, all
+The node has a single NIC (INFRA.md, « Network plan »). Four mechanisms, all
 declared by the feature:
 
 | What | Rule | Mechanism |
@@ -78,7 +78,7 @@ declared by the feature:
 | API (6443) | only from `apiAllowedSources` (admin workstation) | NixOS firewall |
 | Ingress (Traefik, 80/443 on the node IP) | only from `ingressAllowedSources` (and the pods) | nftables table `k3s-isolation`: klipper forwards these ports to Traefik with DNAT, the INPUT firewall never sees them |
 | Pods → private networks (`192.168.0.0/16`, `172.16.0.0/12`, `10.0.0.0/8`) | denied, except `podEgress.allowed` (default: DNS to the node's name servers) | nftables table `k3s-isolation`, FORWARD hook, before the NAT: host processes (restic, k3s) are not concerned |
-| Pods → the node itself | only 6443 (API) and 10250 (kubelet, metrics-server); no SSH | NixOS firewall |
+| Pods → the node itself | only 6443 (API) and 10250 (kubelet, metrics-server); no SSH | nftables table `k3s-isolation`, INPUT hook: the k3s network policy controller (kube-router) accepts pod traffic in INPUT before the NixOS firewall, which never sees it |
 | Pods that would bypass the above (`hostNetwork`, privileged…) | refused | Pod Security Admission, `baseline` on every namespace except `kube-system` |
 
 Pods keep Internet access, the other pods and the cluster services.
@@ -190,12 +190,20 @@ with Flux `@service-k3s-flux` (`flux get all -A`) and
 Change `package` to the next minor (`pkgs.k3s_1_37`), deploy, check
 `kubectl get nodes` (VERSION column). Never skip a minor, never downgrade.
 
-## To validate on the first cluster
+## Validation
 
-The isolation rules are checked for syntax (`nft -c`) but not yet on a running
-cluster:
+Run on `k3s-priv-01` (2026-12-26), from badxps, all passed. Rerun them after a
+change of the feature or a k3s upgrade.
 
-- from a pod: Internet OK, `192.168.244.32` (Garage) refused, DNS OK;
-- from the LAN: the ingress answers; from another source: refused;
-- from badxps: `kubectl get nodes`; from a pod: no SSH to the node;
-- a `hostNetwork` pod outside `kube-system` is refused.
+| # | Test | Command | Expected |
+|---|---|---|---|
+| 1 | Cluster up, secrets encrypted, kubeconfig private | `kubectl get nodes`; on the node: `k3s secrets-encrypt status`, `stat -c %a /etc/rancher/k3s/k3s.yaml` | `Ready`; `Enabled`; `600` |
+| 2 | API refused from another source | from constellation (INFRA, not in `apiAllowedSources`): `curl -m5 -sk https://<node>:6443/livez` | timeout (`rc=28`), while `ping` answers |
+| 3 | Pod egress | `kubectl run nettest --rm -it --restart=Never --image=docker.io/nicolaka/netshoot -- bash`, then `curl -sI https://github.com`, `nslookup github.com`, `curl -m5 http://192.168.244.1`, `nc -zv -w3 <node> 22`, `nc -zv -w3 <node> 6443` | Internet and DNS OK; private network and SSH of the node: timeout; API: OK |
+| 4 | Ingress | `curl http://<node>` from the LAN; the same from pve-01 (MGMT) | `404 page not found` (Traefik); timeout from MGMT, while `ping` answers |
+| 5 | Pod Security | `kubectl run hn --image=docker.io/library/busybox --restart=Never --dry-run=server --overrides='{"apiVersion":"v1","spec":{"hostNetwork":true}}' -- true`, then the same with `-n kube-system` | `Forbidden … baseline … host namespaces`; created in `kube-system` (exempted) |
+| — | Nothing broken | `kubectl get pods -A`, `kubectl top nodes`, `flux check` | all Running, metrics shown, all checks passed |
+
+Test 3 found that the k3s network policy controller accepts pod traffic in
+INPUT before the NixOS firewall (a pod could reach SSH on the node): pods →
+node is now filtered by the nftables `input` chain (see « Network isolation »).

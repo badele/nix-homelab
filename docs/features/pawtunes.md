@@ -28,8 +28,8 @@
         <td><a href="https://github.com/Jackysi/PawTunes">https://github.com/Jackysi/PawTunes</a></td>
       </tr>
       <tr>
-        <th>Nix Homelab Module</th>
-        <td><a href="../../modules/features/pawtunes">modules/features/pawtunes</a></td>
+        <th>Source</th>
+        <td><a href="../../modules/nixos/features/pawtunes">modules/nixos/features/pawtunes</a></td>
       </tr>
     </tbody>
   </table>

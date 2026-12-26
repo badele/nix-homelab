@@ -28,8 +28,8 @@
         <td><a href="https://github.com/netbirdio/netbird">https://github.com/netbirdio/netbird</a></td>
       </tr>
       <tr>
-        <th>Nix Homelab Module</th>
-        <td><a href="../../modules/features/netbird">modules/features/netbird</a></td>
+        <th>Source</th>
+        <td><a href="../../modules/nixos/features/netbird">modules/nixos/features/netbird</a></td>
       </tr>
     </tbody>
   </table>

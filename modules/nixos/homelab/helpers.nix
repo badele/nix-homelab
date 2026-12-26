@@ -73,12 +73,27 @@ let
       type = enum [
         "nixos"
         "podman"
+        "k8s"
+        "bare-metal"
       ];
       default = "podman";
       description = ''
         Deployment platform for this application:
-        - "nixos": Deploy as a native NixOS service
+        - "nixos": Runs on NixOS (native service, or a tool of the devshell)
         - "podman": Deploy as a Podman container
+        - "k8s": Kubernetes component (Flux, Helm applications)
+        - "bare-metal": Installed directly on the hardware, not NixOS
+          (Proxmox VE), declared in the catalog (catalog/)
+      '';
+    };
+
+    source = mkOption {
+      type = nullOr str;
+      default = null;
+      example = "infra/proxmox";
+      description = ''
+        Path in the repository where this component is configured (link of
+        the documentation). Default: modules/nixos/features/<name>.
       '';
     };
 
@@ -447,6 +462,7 @@ let
 in
 {
   inherit
+    appInfosOptions
     mkFeatureOptions
     mkPodmanAliases
     mkServiceAliases

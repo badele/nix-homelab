@@ -28,8 +28,8 @@
         <td><a href="https://smallstep.com/certificates/">https://smallstep.com/certificates/</a></td>
       </tr>
       <tr>
-        <th>Nix Homelab Module</th>
-        <td><a href="../../modules/features/step-ca">modules/features/step-ca</a></td>
+        <th>Source</th>
+        <td><a href="../../modules/nixos/features/step-ca">modules/nixos/features/step-ca</a></td>
       </tr>
     </tbody>
   </table>

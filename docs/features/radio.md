@@ -28,8 +28,8 @@
         <td><a href="https://github.com/pinpox/radio">https://github.com/pinpox/radio</a></td>
       </tr>
       <tr>
-        <th>Nix Homelab Module</th>
-        <td><a href="../../modules/features/radio">modules/features/radio</a></td>
+        <th>Source</th>
+        <td><a href="../../modules/nixos/features/radio">modules/nixos/features/radio</a></td>
       </tr>
     </tbody>
   </table>

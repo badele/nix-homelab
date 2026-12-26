@@ -28,8 +28,8 @@
         <td><a href="https://kanidm.com/">https://kanidm.com/</a></td>
       </tr>
       <tr>
-        <th>Nix Homelab Module</th>
-        <td><a href="../../modules/features/kanidm">modules/features/kanidm</a></td>
+        <th>Source</th>
+        <td><a href="../../modules/nixos/features/kanidm">modules/nixos/features/kanidm</a></td>
       </tr>
     </tbody>
   </table>

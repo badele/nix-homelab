@@ -1,59 +1,69 @@
-# Sauvegardes et restaurations k3s
+# k3s backups and restores
 
-Procédures de sauvegarde, restauration et déplacement des applis dans les clusters k3s (`k3s-private`,
-`k3s-public`, et `k3s-cloud` en reprise). Architecture générale : [INFRA.md](../INFRA.md), section « Données et
-sauvegardes ».
+Procedures to back up, restore and move the applications of the k3s clusters
+(`k3s-private`, `k3s-public`, and `k3s-cloud` for disaster recovery). Overall
+architecture: [INFRA.md](../INFRA.md), section « Data and backups ».
 
-> Statut : **cible, pas encore en place.** Les extraits YAML sont des esquisses à valider pendant le pilote
-> (`k3s-private`). Les points à vérifier sont marqués **(à valider)**.
+> Status: **target, not in place yet.** The YAML snippets are sketches to be
+> validated during the pilot (`k3s-private`). The points to check are marked
+> **(to validate)**.
 
-## Principes
+## Principles
 
-- **Pas de sauvegarde de l'hyperviseur** (vzdump / PBS). Les VM k3s sont jetables. On sauvegarde **les données des
-  applis, vers S3**, dans un format restaurable sur n'importe quel k3s (Proxmox, Hetzner…).
-- **Git** contient tous les objets Kubernetes (Flux les recrée). Les sauvegardes ne contiennent **que les données**.
-- **Un dépôt restic par volume (PVC)**, pas une sauvegarde du dossier `local-path` en bloc.
-- **Un bucket, des identifiants S3 et un mot de passe restic par cluster.**
-- **Jamais deux clusters qui écrivent la même appli dans le même dépôt.**
+- **No hypervisor backup** (vzdump / PBS). The k3s VMs are disposable. What is
+  backed up is **the application data, to S3**, in a format that can be
+  restored on any k3s (Proxmox, Hetzner…).
+- **Git** holds all the Kubernetes objects (Flux recreates them). The backups
+  contain **only the data**.
+- **One restic repository per volume (PVC)**, not a backup of the whole
+  `local-path` folder.
+- **One bucket, one set of S3 credentials and one restic password per
+  cluster.**
+- **Never two clusters writing the same app to the same repository.**
 
-| Donnée | Outil | Destination |
+| Data | Tool | Destination |
 |---|---|---|
-| Volumes (PVC) | VolSync, mover **restic** | Garage (S3 local) |
-| Postgres | **CloudNativePG** (Barman Cloud) | Garage (S3 local) |
-| Copie hors site | **rclone sync** (timer systemd sur la machine Garage) | S3 distant |
+| Volumes (PVC) | VolSync, **restic** mover | Garage (local S3) |
+| Postgres | **CloudNativePG** (Barman Cloud) | Garage (local S3) |
+| Off-site copy | **rclone sync** (systemd timer on the Garage machine) | Remote S3 |
 
-Garage tourne sur une machine dédiée, séparée de pve-01 : **s3-01**, un HP MicroServer N40L (NixOS, ZFS miroir, VLAN infra 244),
-sans aucune charge applicative. Détails matériels et disposition des disques : [INFRA.md](../INFRA.md), section
-« Machine de stockage S3 ».
+Garage runs on a dedicated machine, separate from pve-01: **s3-01**, an HP
+MicroServer N40L (NixOS, ZFS mirror, infra VLAN 244), with no application
+workload. Hardware details and disk layout: [INFRA.md](../INFRA.md), section
+« S3 storage machine: s3-01 ».
 
-## Règle : aucun secret de données généré dans le cluster
+## Rule: no data secret generated in the cluster
 
-Certains charts génèrent un mot de passe ou une clé aléatoire à l'installation : mot de passe de base, clé de
-chiffrement de l'appli, `SECRET_KEY`… Sur un cluster reconstruit, ces secrets sont **régénérés** avec de nouvelles
-valeurs, et les données restaurées deviennent illisibles (base inaccessible, données chiffrées perdues).
+Some charts generate a random password or key at install time: database
+password, application encryption key, `SECRET_KEY`… On a rebuilt cluster,
+these secrets are **regenerated** with new values, and the restored data
+become unreadable (database inaccessible, encrypted data lost).
 
-> **Tout secret dont dépendent des données est défini dans Git (sops), jamais généré dans le cluster.**
+> **Every secret that data depends on is defined in Git (sops), never
+> generated in the cluster.**
 
-En pratique :
-- dans les valeurs Helm, utiliser `existingSecret` (ou équivalent) qui pointe vers un Secret sops ;
-- vérifier, pour chaque nouveau chart, s'il génère quelque chose (`randAlphaNum`, `lookup`, Job d'init) ;
-- les certificats cert-manager et les tokens de service peuvent être régénérés sans risque.
+In practice:
+- in the Helm values, use `existingSecret` (or equivalent) pointing to a sops
+  Secret;
+- for each new chart, check whether it generates something (`randAlphaNum`,
+  `lookup`, init Job);
+- cert-manager certificates and service tokens can be regenerated safely.
 
-C'est ce que ferait Velero (qui sauvegarde aussi les Secrets). On n'utilise pas Velero, car il entre en conflit avec
-Flux. Cette règle le remplace.
+This is what Velero would do (it also backs up the Secrets). Velero is not
+used because it conflicts with Flux. This rule replaces it.
 
-## Organisation des dépôts
+## Repository layout
 
 ```
-s3://backup-private/                 # bucket du cluster k3s-private
-├── <namespace>/<pvc>/               # un dépôt restic par PVC
-│   ex. grist/data/, linkding/data/
-└── pg/<cluster-pg>/                 # sauvegardes CloudNativePG
-s3://backup-public/                  # bucket du cluster k3s-public
+s3://backup-private/                 # bucket of the k3s-private cluster
+├── <namespace>/<pvc>/               # one restic repository per PVC
+│   e.g. grist/data/, linkding/data/
+└── pg/<pg-cluster>/                 # CloudNativePG backups
+s3://backup-public/                  # bucket of the k3s-public cluster
 └── <namespace>/<pvc>/
 ```
 
-Chaque PVC sauvegardé a un Secret (chiffré par sops dans Git) :
+Each backed-up PVC has a Secret (encrypted by sops in Git):
 
 ```yaml
 apiVersion: v1
@@ -63,16 +73,17 @@ metadata:
   namespace: grist
 stringData:
   RESTIC_REPOSITORY: s3:https://garage.ma-cabane.net/backup-private/grist/data
-  RESTIC_PASSWORD: <mot de passe restic du cluster>
-  AWS_ACCESS_KEY_ID: <clé du bucket backup-private>
+  RESTIC_PASSWORD: <restic password of the cluster>
+  AWS_ACCESS_KEY_ID: <key of the backup-private bucket>
   AWS_SECRET_ACCESS_KEY: <secret>
 ```
 
-Pour ne pas répéter ces blocs dans chaque appli, on crée un **composant kustomize** `kubernetes/components/volsync/`.
-L'appli ne fournit que le nom du PVC, sa taille et le planning. **(à valider)** : substitution par variables Flux
-(`postBuild.substitute`) ou patches.
+To avoid repeating these blocks in every app, a **kustomize component**
+`kubernetes/components/volsync/` is created. The app only provides the PVC
+name, its size and the schedule. **(to validate)**: substitution with Flux
+variables (`postBuild.substitute`) or patches.
 
-## Sauvegarder un volume
+## Backing up a volume
 
 ```yaml
 apiVersion: volsync.backube/v1alpha1
@@ -83,10 +94,10 @@ metadata:
 spec:
   sourcePVC: grist-data
   trigger:
-    schedule: "0 3 * * *"        # tous les jours à 3 h, heure creuse
+    schedule: "0 3 * * *"        # every day at 3 am, off-peak
   restic:
     repository: grist-data-restic
-    copyMethod: Direct           # local-path : pas de snapshots, copie à chaud
+    copyMethod: Direct           # local-path: no snapshots, live copy
     pruneIntervalDays: 7
     retain:
       daily: 7
@@ -94,49 +105,52 @@ spec:
       monthly: 6
 ```
 
-Avec `local-path`, `copyMethod: Direct` copie le volume pendant que l'appli tourne : **cohérence non garantie** pour
-SQLite et les bases embarquées. Tant qu'on est sur `local-path` :
-- Postgres passe par CloudNativePG (cohérent par construction) ;
-- pour les applis avec SQLite, sauvegarder en heure creuse, ou arrêter l'appli pendant la copie ;
-- avant les applis avec état importantes : passer à **OpenEBS ZFS LocalPV**, qui fournit des snapshots, puis
-  `copyMethod: Snapshot`.
+With `local-path`, `copyMethod: Direct` copies the volume while the app runs:
+**consistency is not guaranteed** for SQLite and embedded databases. As long
+as `local-path` is used:
+- Postgres goes through CloudNativePG (consistent by design);
+- for apps with SQLite, back up off-peak, or stop the app during the copy;
+- before the important stateful apps: move to **OpenEBS ZFS LocalPV**, which
+  provides snapshots, then `copyMethod: Snapshot`.
 
-### Déclencher une sauvegarde tout de suite
+### Triggering a backup right now
 
-Utile avant un déplacement ou une opération risquée. Changer la valeur de `trigger.manual` déclenche une sauvegarde
-immédiate, et `status.lastManualSync` prend cette valeur quand elle est terminée.
+Useful before a move or a risky operation. Changing the value of
+`trigger.manual` triggers an immediate backup, and `status.lastManualSync`
+takes this value when it is done.
 
 ```yaml
 spec:
   trigger:
-    manual: avant-deplacement-2026-12-23
+    manual: before-move-2026-12-23
 ```
 
 ```bash
 kubectl -n grist get replicationsource grist-data -o jsonpath='{.status.lastManualSync}'
 ```
 
-Note : `trigger.manual` remplace le planning. Il faut le remettre à `schedule` ensuite (commit Git).
+Note: `trigger.manual` replaces the schedule. Set it back to `schedule`
+afterwards (Git commit).
 
-### Vérifier les sauvegardes
+### Checking the backups
 
 ```bash
-kubectl get replicationsource -A                          # dernière synchro, prochaine synchro, erreurs
+kubectl get replicationsource -A                          # last sync, next sync, errors
 restic -r s3:https://garage…/backup-private/grist/data snapshots
 restic -r … check
 ```
 
-À surveiller dans le monitoring : âge de la dernière sauvegarde réussie par `ReplicationSource`, avec une alerte
-au-delà de 48 h.
+To watch in the monitoring: age of the last successful backup per
+`ReplicationSource`, with an alert beyond 48 h.
 
-## Restaurer un volume
+## Restoring a volume
 
-Deux méthodes, selon le stockage.
+Two methods, depending on the storage.
 
-### A. Volume populator (restauration au moment où le PVC est créé)
+### A. Volume populator (restore when the PVC is created)
 
-Le PVC de l'appli pointe vers une `ReplicationDestination`. À sa création, il est rempli depuis la dernière
-sauvegarde **avant** que l'appli démarre.
+The PVC of the app points to a `ReplicationDestination`. When it is created,
+it is filled from the last backup **before** the app starts.
 
 ```yaml
 apiVersion: volsync.backube/v1alpha1
@@ -169,15 +183,16 @@ spec:
     name: grist-data-dst
 ```
 
-**(à valider)** : le populator s'appuie sur le dernier état restauré (`latestImage`), en principe un
-**VolumeSnapshot**. Avec `local-path`, qui n'a pas de snapshots, il ne fonctionne probablement pas. C'est la méthode
-cible une fois sur **ZFS LocalPV**.
+**(to validate)**: the populator relies on the last restored state
+(`latestImage`), normally a **VolumeSnapshot**. With `local-path`, which has
+no snapshots, it probably does not work. It is the target method once on
+**ZFS LocalPV**.
 
-### B. Restauration directe dans le PVC (`local-path`)
+### B. Direct restore into the PVC (`local-path`)
 
-1. L'appli est arrêtée (`replicas: 0`) ou pas encore déployée.
-2. Le PVC existe, vide.
-3. Une `ReplicationDestination` restaure **dans ce PVC** :
+1. The app is stopped (`replicas: 0`) or not deployed yet.
+2. The PVC exists, empty.
+3. A `ReplicationDestination` restores **into this PVC**:
 
 ```yaml
 spec:
@@ -187,64 +202,77 @@ spec:
     repository: grist-data-restic
     copyMethod: Direct
     destinationPVC: grist-data
-    # restoreAsOf: "2026-12-20T03:00:00Z"   # pour revenir à un instant précis
+    # restoreAsOf: "2026-12-20T03:00:00Z"   # to go back to a precise time
 ```
 
-4. Attendre `status.lastManualSync == restore-2026-12-23`, puis redémarrer l'appli.
+4. Wait for `status.lastManualSync == restore-2026-12-23`, then restart the
+   app.
 
-Pour qu'une reconstruction complète reste automatique avec cette méthode, Flux applique pour chaque appli une
-Kustomization « données » (PVC + `ReplicationDestination`) **avant** la Kustomization « appli » (`dependsOn` +
-health checks). **(à valider)** au pilote.
+For a full rebuild to stay automatic with this method, Flux applies for each
+app a « data » Kustomization (PVC + `ReplicationDestination`) **before** the
+« app » Kustomization (`dependsOn` + health checks). **(to validate)** during
+the pilot.
 
-## Déplacer une appli
+## Moving an app
 
-### Vers un autre nœud du même cluster
+### To another node of the same cluster
 
-Cas futur, quand le cluster aura des agents. Avec `local-path`, le volume est attaché au disque du nœud : Kubernetes
-ne déplace jamais l'appli seul.
+Future case, once the cluster has agents. With `local-path`, the volume is
+tied to the disk of the node: Kubernetes never moves the app by itself.
 
-1. Arrêter l'appli (`replicas: 0`, commit), puis **sauvegarde finale** (`trigger.manual`).
-2. Dans Git :
-   - changer le `nodeSelector` de l'appli vers le nouveau nœud ;
-   - recréer le PVC (nouveau nom, ou suppression de l'ancien) et la restauration (méthode A ou B).
-3. Flux applique. Avec `local-path`, le volume est créé sur le nœud où le pod est placé (`WaitForFirstConsumer`),
-   puis restauré.
-4. Redémarrer l'appli, vérifier, puis supprimer l'ancien volume sur l'ancien nœud.
+1. Stop the app (`replicas: 0`, commit), then **final backup**
+   (`trigger.manual`).
+2. In Git:
+   - change the `nodeSelector` of the app to the new node;
+   - recreate the PVC (new name, or deletion of the old one) and the restore
+     (method A or B).
+3. Flux applies. With `local-path`, the volume is created on the node where
+   the pod is scheduled (`WaitForFirstConsumer`), then restored.
+4. Restart the app, check, then delete the old volume on the old node.
 
-### Vers un autre cluster (privé → public, maison → cloud)
+### To another cluster (private → public, home → cloud)
 
-1. **Source** : arrêter l'appli, puis sauvegarde finale (`trigger.manual`), et vérifier `lastManualSync`.
-2. **Copier le dépôt** vers le bucket du cluster cible (chaque cluster garde ses propres identifiants) :
+1. **Source**: stop the app, then final backup (`trigger.manual`), and check
+   `lastManualSync`.
+2. **Copy the repository** to the bucket of the target cluster (each cluster
+   keeps its own credentials):
    ```bash
    rclone sync garage:backup-private/grist/data garage:backup-public/grist/data
-   # ou, pour changer aussi de mot de passe restic :
-   restic -r <cible> init --from-repo <source> --copy-chunker-params
-   restic -r <cible> copy --from-repo <source>
+   # or, to also change the restic password:
+   restic -r <target> init --from-repo <source> --copy-chunker-params
+   restic -r <target> copy --from-repo <source>
    ```
-3. **Git** :
-   - déplacer l'appli de `kubernetes/clusters/private` vers `kubernetes/clusters/public` ;
-   - remplacer le Secret restic par celui du cluster cible (sops, clé du cluster cible) ;
-   - vérifier les règles réseau (un cluster public ne joint rien à l'intérieur) et les secrets de l'appli (règle
-     ci-dessus).
-4. **Flux** : l'appli disparaît de la source, apparaît dans la cible, et ses données sont restaurées.
-5. Une fois vérifié, supprimer l'ancien dépôt dans le bucket source (ou le garder un temps en archive).
+3. **Git**:
+   - move the app from `kubernetes/clusters/private` to
+     `kubernetes/clusters/public`;
+   - replace the restic Secret with the one of the target cluster (sops, key
+     of the target cluster);
+   - check the network rules (a public cluster reaches nothing inside) and the
+     app secrets (rule above).
+4. **Flux**: the app disappears from the source, appears in the target, and
+   its data are restored.
+5. Once checked, delete the old repository in the source bucket (or keep it
+   for a while as an archive).
 
-Interruption : quelques minutes, le temps de la sauvegarde finale et de la restauration. C'est acceptable, la haute
-disponibilité n'est pas un objectif.
+Downtime: a few minutes, the time of the final backup and of the restore.
+That is acceptable, high availability is not a goal.
 
 ## Postgres (CloudNativePG)
 
-Sauvegarde continue (WAL + sauvegardes de base) vers S3, via le plugin **Barman Cloud**. **(à valider)** : la forme
-exacte des ressources (`ObjectStore` du plugin) selon la version de CloudNativePG.
+Continuous backup (WAL + base backups) to S3, through the **Barman Cloud**
+plugin. **(to validate)**: the exact shape of the resources (`ObjectStore` of
+the plugin) depending on the CloudNativePG version.
 
-Règles :
-- **un `serverName` (chemin) par cluster Postgres et par vie** : un cluster restauré écrit sous un **nouveau** nom,
-  pour ne jamais écraser l'historique de l'ancien ;
-- les identifiants des rôles applicatifs sont dans Git (sops), pas générés (règle ci-dessus).
+Rules:
+- **one `serverName` (path) per Postgres cluster and per life**: a restored
+  cluster writes under a **new** name, so as to never overwrite the history of
+  the old one;
+- the credentials of the application roles are in Git (sops), not generated
+  (rule above).
 
-### Restaurer ou déplacer
+### Restoring or moving
 
-Le nouveau cluster Postgres démarre depuis les sauvegardes de l'ancien :
+The new Postgres cluster starts from the backups of the old one:
 
 ```yaml
 apiVersion: postgresql.cnpg.io/v1
@@ -256,42 +284,48 @@ spec:
     recovery:
       source: grist-db-v1
       # recoveryTarget:
-      #   targetTime: "2026-12-20 03:00:00+01"   # restauration à un instant précis
+      #   targetTime: "2026-12-20 03:00:00+01"   # point-in-time restore
   externalClusters:
     - name: grist-db-v1
-      # → bucket et serverName de l'ancien cluster (lecture seule)
-  # sauvegardes du nouveau cluster → serverName "grist-db-v2"
+      # → bucket and serverName of the old cluster (read-only)
+  # backups of the new cluster → serverName "grist-db-v2"
 ```
 
-Pour un changement de cluster k3s : copier le chemin `pg/grist-db-v1` vers le bucket cible (rclone), puis même
-procédure.
+For a change of k3s cluster: copy the path `pg/grist-db-v1` to the target
+bucket (rclone), then the same procedure.
 
-## Copie hors site
+## Off-site copy
 
-Sur la machine Garage (NixOS), un timer systemd lance `rclone sync` de chaque bucket vers le S3 distant.
+On the Garage machine (NixOS), a systemd timer runs `rclone sync` of each
+bucket to the remote S3.
 
-- Les dépôts restic sont des fichiers immuables : la réplication est sûre.
-- Seule la machine Garage a les identifiants du S3 distant (clan vars). Les clusters ne les ont pas.
-- Si possible, **verrouillage de rétention** (object lock) côté S3 distant.
-- `rclone sync` réplique aussi les suppressions (prune restic). Le verrouillage de rétention et/ou un
-  `--backup-dir` côté distant protègent contre une suppression malveillante.
+- The restic repositories are immutable files: replication is safe.
+- Only the Garage machine has the credentials of the remote S3 (clan vars).
+  The clusters do not.
+- If possible, **retention lock** (object lock) on the remote S3.
+- `rclone sync` also replicates the deletions (restic prune). The retention
+  lock and/or a `--backup-dir` on the remote side protect against a malicious
+  deletion.
 
-## Reconstruction complète
+## Full rebuild
 
-1. Recréer la machine (OpenTofu), installer NixOS + k3s (`clan machines install`).
-2. Flux redéploie tout depuis Git, y compris les `ReplicationDestination` et les clusters Postgres en `recovery`.
-3. Les volumes sont restaurés (méthode A ou B), puis les applis démarrent.
-4. Si le S3 local est perdu aussi : pointer les Secrets restic et CloudNativePG vers le **S3 hors site** (ou le
-   recopier d'abord vers un nouveau Garage avec rclone).
+1. Recreate the machine (OpenTofu), install NixOS + k3s
+   (`clan machines install`).
+2. Flux redeploys everything from Git, including the `ReplicationDestination`
+   and the Postgres clusters in `recovery`.
+3. The volumes are restored (method A or B), then the apps start.
+4. If the local S3 is lost too: point the restic and CloudNativePG Secrets to
+   the **off-site S3** (or first copy it to a new Garage with rclone).
 
-Pendant une restauration, les `ReplicationSource` de la nouvelle instance ne doivent **pas** tourner avant la fin de
-la restauration. Sinon, une sauvegarde d'un volume vide entre dans l'historique, et la rétention peut finir par faire
-disparaître les bonnes. Les planifier après la restauration (ou les déclarer dans la Kustomization « appli »).
+During a restore, the `ReplicationSource` of the new instance must **not** run
+before the restore is finished. Otherwise, a backup of an empty volume enters
+the history, and the retention may end up removing the good ones. Schedule
+them after the restore (or declare them in the « app » Kustomization).
 
 ## Tests
 
-| Fréquence | Test |
+| Frequency | Test |
 |---|---|
-| Au pilote | Sauvegarde, puis suppression du PVC, puis restauration d'une petite appli avec état. Déplacement privé → public d'une appli de test |
-| À chaque nouvelle appli avec état | Restauration dans un namespace de test, et vérification que l'appli relit ses données (règle des secrets) |
-| 1 à 2 fois par an | Reconstruction complète d'un cluster dans une VM jetable, **depuis le S3 hors site** |
+| During the pilot | Backup, then deletion of the PVC, then restore of a small stateful app. Move of a test app private → public |
+| For each new stateful app | Restore into a test namespace, and check that the app reads its data back (secrets rule) |
+| 1 to 2 times a year | Full rebuild of a cluster in a disposable VM, **from the off-site S3** |

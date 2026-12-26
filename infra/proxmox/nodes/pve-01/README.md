@@ -2,13 +2,13 @@
 
 Proxmox VE hypervisor of the homelab. It hosts the k3s VMs (`k3s-priv-01`,
 `k3s-pub-01`), the ollama VM (`gpu-01`, GPU) and the infrastructure LXCs
-(`dns-01`). Architecture: [INFRA.md](../../../../INFRA.md) (phase 0b, « Couche 0
-: Proxmox »). Generic procedure for any node:
+(`dns-01`). Architecture: [INFRA.md](../../../../INFRA.md) (phase 0b, « Layer 0:
+Proxmox »). Generic procedure for any node:
 [docs/PROXMOX.md](../../../../docs/PROXMOX.md). This page holds what is specific
 to pve-01.
 
 > Formerly `hangar16`, a NixOS host, reinstalled in Proxmox on 2026-12-24 and
-> renamed `pve-01` (role-based naming, see INFRA.md « Nommage des machines »).
+> renamed `pve-01` (role-based naming, see INFRA.md « Machine naming »).
 
 ## Hardware
 
@@ -77,7 +77,7 @@ disposable (OpenTofu + clan rebuild them, data is in s3-01).
 
 ```bash
 # 1. ISO with the current answer.toml / first-boot.sh, then the USB key
-just pve-iso pve-01 ~/Téléchargements/proxmox-ve_9.3-1.iso
+just pve-iso pve-01 9.3                # downloads the ISO, writes infra/proxmox/versions.json
 just pve-iso-test pve-01                 # optional: unattended install in QEMU
 just pve-usb-write pve-01
 

@@ -1,431 +1,450 @@
-# Proxmox VE — installation automatisée et configuration
+# Proxmox VE — unattended installation and configuration
 
-Ce document explique comment installer un nœud Proxmox VE **sans intervention**
-à partir du repo, puis le configurer avec **Ansible**.
+This document explains how to install a Proxmox VE node **unattended** from
+the repo, then configure it with **Ansible**.
 
-- Pour installer une machine, suis
-  [Installer une nouvelle machine](#installer-une-nouvelle-machine) étape par
-  étape.
-- La partie [Référence](#référence) détaille chaque mécanisme et le dépannage.
+- To install a machine, follow
+  [Installing a new machine](#installing-a-new-machine) step by step.
+- The sections from [Installation flow](#installation-flow) on detail each
+  mechanism and the troubleshooting.
 
-Pour l'architecture d'ensemble (Proxmox, NixOS et quadlets), voir
+For the overall architecture (Proxmox, OpenTofu, NixOS, k3s), see
 [INFRA.md](../INFRA.md).
 
-## Fichiers
+## Files
 
-| Fichier                                          | Rôle                                                                                                   |
-| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------ |
-| `infra/proxmox/nodes/<nœud>/answer.toml.tmpl`  | Réponses de l'installeur : disque, réseau de bootstrap, clés SSH, fuseau horaire, etc.                 |
-| `infra/proxmox/nodes/<nœud>/first-boot.sh`     | Script exécuté une fois après l'installation                                                           |
-| `infra/proxmox/nodes/<nœud>/secrets.sops.yaml` | Secrets du nœud chiffrés (sops + age, même clé admin que clan) : `root_password`, `root_password_hash`, `tofu_api_token` (écrit par Ansible) |
-| `infra/proxmox/ansible/`                         | Configuration du nœud après l'installation : `site.yml`, `inventory.yml` (IP mgmt), `host_vars/<nœud>.yml`, rôles `base`, `tofu_access`, `gpu_passthrough` |
-| `.sops.yaml`                                     | Règle de chiffrement des `secrets.sops.yaml` de chaque nœud                                            |
-| `infra/proxmox/build/`                           | ISO générées et disques de test (ignoré par git)                                                       |
+| File | Role |
+| --- | --- |
+| `infra/proxmox/nodes/<node>/answer.toml.tmpl` | Installer answers: disk, bootstrap network, SSH keys, timezone, etc. |
+| `infra/proxmox/nodes/<node>/first-boot.sh` | Script run once after the installation |
+| `infra/proxmox/nodes/<node>/secrets.sops.yaml` | Encrypted node secrets (sops + age, same admin key as clan): `root_password`, `root_password_hash`, `tofu_api_token` (written by Ansible) |
+| `infra/proxmox/ansible/` | Node configuration after the installation: `site.yml`, `inventory.yml` (mgmt IP), `host_vars/<node>.yml`, roles `network`, `base`, `tofu_access`, `gpu_passthrough`, `upgrade` |
+| `infra/proxmox/versions.json` | Proxmox VE version of the installed ISO (written by `just pve-iso`, shown in the feature docs) |
+| `.sops.yaml` | Encryption rule of the `secrets.sops.yaml` of each node |
+| `infra/proxmox/build/` | Official and generated ISOs, test disks (ignored by git) |
 
-Documentation officielle : <https://pve.proxmox.com/wiki/Automated_Installation>
+Official documentation: <https://pve.proxmox.com/wiki/Automated_Installation>
 
-## Prérequis
+## Prerequisites
 
-Sur le poste admin :
+On the admin workstation:
 
-- `sops` et la clé age admin (`~/.config/sops/age/keys.txt`, la même que pour
-  clan) ;
-- `podman` pour générer l'ISO dans un conteneur Debian, car
-  `proxmox-auto-install-assistant` n'est pas dans nixpkgs ;
-- `openssl` pour hacher le mot de passe root ;
-- `nix` pour le test QEMU (`nix shell nixpkgs#qemu`) ;
-- `ansible` pour la configuration après l'installation (fourni par le devshell
-  du repo) ;
-- l'**ISO officielle** Proxmox VE 9.x, téléchargée depuis
-  <https://www.proxmox.com/en/downloads> (vérifier son SHA256).
+- `sops` and the admin age key (`~/.config/sops/age/keys.txt`, the same as for
+  clan);
+- `podman` to build the ISO in a Debian container, because
+  `proxmox-auto-install-assistant` is not in nixpkgs;
+- `openssl` to hash the root password;
+- `nix` for the QEMU test (`nix shell nixpkgs#qemu`);
+- `ansible` for the configuration after the installation (provided by the
+  devshell of the repo).
 
-Sur le nœud :
+The official Proxmox VE ISO is downloaded and checked by `just pve-iso`
+(step 4).
 
-- démarrage USB autorisé dans le BIOS/UEFI (Secure Boot accepté par Proxmox,
-  mais plus simple désactivé) ;
-- virtualisation (VT-x/VT-d) activée ;
-- le port du switch configuré en **trunk** : lan (254) non tagué, VLAN
-  32/40/240/244 tagués.
+On the node:
 
-## Installer une nouvelle machine
+- USB boot allowed in the BIOS/UEFI (Secure Boot is accepted by Proxmox, but
+  simpler disabled);
+- virtualization (VT-x/VT-d) enabled;
+- the switch port configured as **trunk**: lan (254) untagged, VLANs
+  32/40/240/244 tagged.
 
-Cette procédure est générique. Les valeurs propres à chaque nœud (matériel, IP,
-MAC, disque, procédure concrète) sont dans sa fiche
-`infra/proxmox/nodes/<nœud>/README.md`.
+## Installing a new machine
 
-Dans la suite, `<nœud>` est le nom de la machine (ex. `pve-01`, voir « Nommage
-des machines » dans INFRA.md), `<N>` son suffixe IP (ex. `16`, ce qui donne
-`192.168.240.16`) et `<mac>` la MAC de sa carte
-réseau trunk.
+This procedure is generic. The values specific to each node (hardware, IP,
+MAC, disk, concrete procedure) are in its sheet
+`infra/proxmox/nodes/<node>/README.md`.
 
-| Cas                                                                                        | Étapes |
-| ------------------------------------------------------------------------------------------ | ------ |
-| **Nouvelle installation** : le dossier `infra/proxmox/nodes/<nœud>/` n'existe pas encore | 1 à 10 |
-| **Réinstallation** : le dossier existe déjà (Proxmox à réinstaller)                        | 3 à 9  |
+Below, `<node>` is the machine name (e.g. `pve-01`, see « Machine naming » in
+INFRA.md), `<N>` its IP suffix (e.g. `16`, which gives `192.168.240.16`) and
+`<mac>` the MAC of its trunk NIC.
 
-Dans les deux cas, l'installeur **efface le disque**.
+| Case | Steps |
+| --- | --- |
+| **New installation**: the folder `infra/proxmox/nodes/<node>/` does not exist yet | 1 to 10 |
+| **Reinstallation**: the folder already exists (Proxmox to reinstall) | 3 to 9 |
 
-### Étape 1 — Relever les infos du matériel
+In both cases, the installer **wipes the disk**.
 
-Depuis un système live sur la machine, ou depuis l'OS actuel :
+### Step 1 — Gather the hardware information
+
+From a live system on the machine, or from the current OS:
 
 ```bash
-ip -br link                        # MAC de la carte réseau trunk
-lsblk -d -o NAME,SIZE,MODEL        # disque(s) cible(s), ex. nvme0n1
+ip -br link                        # MAC of the trunk NIC
+lsblk -d -o NAME,SIZE,MODEL        # target disk(s), e.g. nvme0n1
 ```
 
-Choisis aussi le **suffixe IP** `<N>` de la machine : `192.168.254.<N>` pour le
-bootstrap, `192.168.240.<N>` pour l'admin.
+Also choose the **IP suffix** `<N>` of the machine: `192.168.254.<N>` for the
+bootstrap, `192.168.240.<N>` for the administration.
 
-### Étape 2 — Créer les fichiers du nœud
+### Step 2 — Create the node files
 
-Copie le dossier d'un nœud existant (`<modèle>`), celui dont le matériel
-ressemble le plus :
+Copy the folder of an existing node (`<template>`), the one with the most
+similar hardware:
 
 ```bash
-ls infra/proxmox/nodes/                  # nœuds existants
-cp -r infra/proxmox/nodes/<modèle> infra/proxmox/nodes/<nœud>
-rm -f infra/proxmox/nodes/<nœud>/secrets.sops.yaml   # secret du modèle, à ne pas réutiliser
+ls infra/proxmox/nodes/                  # existing nodes
+cp -r infra/proxmox/nodes/<template> infra/proxmox/nodes/<node>
+rm -f infra/proxmox/nodes/<node>/secrets.sops.yaml   # secret of the template, do not reuse it
 ```
 
-Dans `infra/proxmox/nodes/<nœud>/answer.toml.tmpl`, modifie :
+In `infra/proxmox/nodes/<node>/answer.toml.tmpl`, change:
 
-| Clé                          | Exemple                                                                             |
-| ---------------------------- | ----------------------------------------------------------------------------------- |
-| `fqdn`                       | `<nœud>.ma-cabane.net`                                                              |
-| `cidr` (section `[network]`) | `192.168.254.<N>/24`                                                                |
-| `filter.ID_NET_NAME_MAC`     | `*` suivi de la MAC sans les `:`, ex. `*aabbccddeeff`                               |
-| `zfs.raid` et `disk-list`    | `raid0` et `["nvme0n1"]` pour un seul disque, `raid1` et `["sda", "sdb"]` pour deux |
+| Key | Example |
+| --- | --- |
+| `fqdn` | `<node>.ma-cabane.net` |
+| `cidr` (section `[network]`) | `192.168.254.<N>/24` |
+| `filter.ID_NET_NAME_MAC` | `*` followed by the MAC without the `:`, e.g. `*aabbccddeeff` |
+| `zfs.raid` and `disk-list` | `raid0` and `["nvme0n1"]` for a single disk, `raid1` and `["sda", "sdb"]` for two |
 
-Dans `infra/proxmox/nodes/<nœud>/first-boot.sh`, modifie les variables en tête
-: `TRUNK_MAC` (`<mac>`), `MGMT_ADDR` (`192.168.240.<N>/24`), `FQDN`
-(`<nœud>.ma-cabane.net`) et `HOST` (`<nœud>`). Si la machine n'est pas un
-portable, retire le bloc « Laptop ».
+In `infra/proxmox/nodes/<node>/first-boot.sh`, change the variables at the
+top: `TRUNK_MAC` (`<mac>`), `MGMT_ADDR` (`192.168.240.<N>/24`), `FQDN`
+(`<node>.ma-cabane.net`) and `HOST` (`<node>`). If the machine is not a
+laptop, remove the « Laptop » block.
 
-### Étape 3 — Définir le mot de passe root du nœud
+### Step 3 — Set the root password of the node
 
 ```bash
-just pve-set-root-password <nœud>
+just pve-set-root-password <node>
 ```
 
-Saisis un mot de passe, ou laisse vide pour en générer un aléatoire. Chaque nœud
-a **son propre mot de passe**. Le mot de passe (`root_password`) et son hash
-(`root_password_hash`, utilisé par l'installeur) sont chiffrés dans
-`infra/proxmox/nodes/<nœud>/secrets.sops.yaml`. Pour le retrouver :
-`just pve-decrypt <nœud>`. Si un hash fuit (par exemple via une clé USB
-d'installation perdue), seul ce nœud est exposé.
+Type a password, or leave it empty to generate a random one. Each node has
+**its own password**. The password (`root_password`) and its hash
+(`root_password_hash`, used by the installer) are encrypted in
+`infra/proxmox/nodes/<node>/secrets.sops.yaml`. To read it back:
+`just pve-decrypt <node>`. If a hash leaks (for example through a lost
+install USB key), only this node is exposed.
 
-Réinstallation : passe cette étape pour garder le mot de passe actuel, ou
-relance-la pour le changer.
+Reinstallation: skip this step to keep the current password, or run it again
+to change it.
 
-### Étape 4 — Générer l'ISO
+### Step 4 — Build the ISO
 
 ```bash
-just pve-iso <nœud> ~/Downloads/proxmox-ve_9.x-1.iso
+just pve-iso <node> 9.3        # latest 9.3-N, or an exact version: 9.3-1
 ```
 
-La recette doit afficher que `answer.toml` est valide et produire
-`infra/proxmox/build/proxmox-ve-auto-<nœud>.iso`.
+The recipe downloads the official ISO (`just pve-download-iso <version>`, into
+`infra/proxmox/build/iso/`, same name as the remote file, checked against
+`SHA256SUMS`, not downloaded again when already there). It must report that
+`answer.toml` is valid and produce
+`infra/proxmox/build/proxmox-ve-auto-<node>.iso`. The ISO version is written
+to `infra/proxmox/versions.json` (shown in the feature docs): commit it after
+the installation.
 
-### Étape 5 — Tester en VM (recommandé)
+### Step 5 — Test in a VM (recommended)
 
 ```bash
-just pve-iso-test <nœud> <mac>
+just pve-iso-test <node> <mac>
 ```
 
-L'installation doit se dérouler seule. Il est normal que le réseau mgmt échoue
-en VM : environ 2 minutes après le premier démarrage, le garde-fou remet la
-config réseau d'origine et redémarre.
+The installation must run on its own. The mgmt network failing in the VM is
+expected: about 2 minutes after the first boot, the network guard restores the
+original network config and reboots.
 
-La VM **n'est pas joignable** en `192.168.254.<N>` depuis le poste (ni ping, ni
-curl) : ce réseau n'existe qu'à l'intérieur de QEMU. Connecte-toi par les ports
-redirigés :
+The VM **cannot be reached** on `192.168.254.<N>` from the workstation (no
+ping, no curl): this network only exists inside QEMU. Connect through the
+forwarded ports:
 
 ```bash
-curl -k https://127.0.0.1:8006/       # ou https://127.0.0.1:8006 dans le navigateur
+curl -k https://127.0.0.1:8006/       # or https://127.0.0.1:8006 in the browser
 ssh -p 2222 root@127.0.0.1
 ```
 
-Détails : [Test en VM](#test-en-vm).
+### Step 6 — Write the USB key
 
-### Étape 6 — Écrire la clé USB
-
-Une seule fois par poste admin (la même clé sert pour tous les nœuds), déclare
-la clé USB qui a le droit d'être effacée :
+Once per admin workstation (the same key is used for every node), register the
+USB key that may be wiped:
 
 ```bash
 just pve-usb-register
 ```
 
-La recette liste les disques USB branchés. Celui que tu choisis est enregistré
-par son identifiant matériel
-(`/dev/disk/by-id/usb-<fabricant>_<modèle>_<n° de série>`) dans
-`infra/proxmox/.usbkey-id`, un fichier unique pour tous les nœuds et ignoré par
-git, car il est propre à ton poste. On n'utilise pas l'UUID de la clé : c'est
-celui de son système de fichiers, que `dd` remplace à chaque écriture.
+The recipe lists the plugged USB disks. The one you choose is recorded by its
+hardware id (`/dev/disk/by-id/usb-<vendor>_<model>_<serial>`) in
+`infra/proxmox/.usbkey-id`, a single file for every node, ignored by git
+because it is specific to your workstation. The key UUID is not used: it
+belongs to its filesystem, which `dd` replaces at each write.
 
-Puis, à chaque installation :
+Then, at each installation:
 
 ```bash
-just pve-usb-write <nœud>
+just pve-usb-write <node>
 ```
 
-Avant d'écrire, la recette vérifie que :
+Before writing, the recipe checks that:
 
-- l'ISO du nœud existe ;
-- la clé enregistrée est branchée. **Aucune autre clé ne sera écrite**, même si
-  elle est branchée sur le même port ;
-- c'est un disque entier, USB et amovible, qui ne porte aucun point de montage
-  système ;
-- tu confirmes en tapant le nom du nœud.
+- the ISO of the node exists;
+- the registered key is plugged in. **No other key will be written**, even if
+  it is plugged into the same port;
+- it is a whole disk, USB and removable, holding no system mount point;
+- you confirm by typing the node name.
 
-Elle démonte ensuite les partitions de la clé et lance `sudo dd`.
+It then unmounts the partitions of the key and runs `sudo dd`.
 
-Pour changer de clé, relance `just pve-usb-register`.
+To use another key, run `just pve-usb-register` again.
 
-> ⚠️ Cette clé **efface le disque** de la machine sur laquelle elle démarre,
-> sans rien demander. Elle contient aussi le hash du mot de passe root. Range-la
-> en lieu sûr.
+> ⚠️ This key **wipes the disk** of the machine it boots on, without asking.
+> It also contains the hash of the root password. Keep it in a safe place.
 
-### Étape 7 — Installer
+### Step 7 — Install
 
-1. Sauvegarde les données de la machine si elle était déjà utilisée.
-2. Branche la clé USB et le câble réseau trunk.
-3. Démarre sur la clé (F12 sur Dell) et laisse l'installeur choisir **Automated
+1. Back up the data of the machine if it was already in use.
+2. Plug the USB key and the trunk network cable.
+3. Boot on the key (F12 on Dell) and let the installer choose **Automated
    Installation**.
-4. Retire la clé quand la machine redémarre.
-5. Attends environ 10 minutes : installation, redémarrage, premier démarrage
-   (`first-boot.sh`), puis nouveau redémarrage.
+4. Remove the key when the machine reboots.
+5. Wait about 10 minutes: installation, reboot, first boot
+   (`first-boot.sh`), then another reboot.
 
-### Étape 8 — Vérifier
+### Step 8 — Check
 
-Réinstallation : le nœud a une **nouvelle clé SSH d'hôte**. Oublie d'abord
-l'ancienne sur ton poste, sinon `ssh` et Ansible refusent de se connecter
-(`REMOTE HOST IDENTIFICATION HAS CHANGED` ; `accept-new` ne remplace pas une
-clé déjà connue) :
+Reinstallation: the node has a **new SSH host key**. First forget the old one
+on your workstation, otherwise `ssh` and Ansible refuse to connect
+(`REMOTE HOST IDENTIFICATION HAS CHANGED`; `accept-new` does not replace an
+already known key):
 
 ```bash
 ssh-keygen -R 192.168.240.<N>
-ssh-keygen -R 192.168.254.<N>   # IP de bootstrap, si tu t'y étais connecté
+ssh-keygen -R 192.168.254.<N>   # bootstrap IP, if you had connected to it
 ```
 
-Puis :
+Then:
 
 ```bash
 ssh root@192.168.240.<N>
 ```
 
-Puis ouvre `https://192.168.240.<N>:8006` (utilisateur `root`, realm _Linux
-PAM_).
+Then open `https://192.168.240.<N>:8006` (user `root`, realm _Linux PAM_).
 
-- **Rien ne répond sur `192.168.240.<N>` mais `192.168.254.<N>` répond** : le
-  garde-fou a remis la config réseau d'origine, voir [Dépannage](#dépannage).
-- **Ça répond** : lance les
-  [vérifications complètes](#vérifications-après-installation).
+- **Nothing answers on `192.168.240.<N>` but `192.168.254.<N>` does**: the
+  network guard restored the original network config, see
+  [Troubleshooting](#troubleshooting).
+- **It answers**: run the [full checks](#checks-after-installation).
 
-### Étape 9 — Configurer avec Ansible
+### Step 9 — Configure with Ansible
 
-Nouvelle installation : déclare le nœud dans `infra/proxmox/ansible/inventory.yml`
-(`ansible_host: 192.168.240.<N>`) et crée `infra/proxmox/ansible/host_vars/<nœud>.yml`
-en copiant celui d'un nœud existant (ARC ZFS, GPU).
+New installation: declare the node in `infra/proxmox/ansible/inventory.yml`
+(`ansible_host: 192.168.240.<N>`) and create
+`infra/proxmox/ansible/host_vars/<node>.yml` by copying the one of an
+existing node (bridges, ZFS ARC, GPU).
 
 ```bash
-just pve-upgrade <nœud>                    # apt dist-upgrade, redémarre si nécessaire
-just pve-configure <nœud> --check --diff   # à blanc
-just pve-configure <nœud>                  # applique
+just pve-upgrade <node>                    # apt dist-upgrade, reboots if needed
+just pve-configure <node> --check --diff   # dry run
+just pve-configure <node>                  # apply
 ```
 
-`pve-upgrade` met le système à jour (`apt dist-upgrade`, la méthode recommandée
-par Proxmox) et redémarre le nœud seulement si nécessaire (nouveau noyau ou
-`/var/run/reboot-required`), puis attend son retour. Le playbook de configuration installe les paquets de base, active `smartd`, plafonne l'ARC ZFS,
-puis crée l'accès d'OpenTofu (`tofu@pve` et son token, dont le secret est rangé
-dans `secrets.sops.yaml`). Il peut être relancé sans risque. Détails :
-[Configuration du nœud (Ansible)](#configuration-du-nœud-ansible).
+`pve-upgrade` updates the system (`apt dist-upgrade`, the method recommended
+by Proxmox) and reboots the node only when needed (new kernel or
+`/var/run/reboot-required`), then waits for it to come back. The
+configuration playbook sets up the network bridges, installs the base
+packages, enables `smartd`, caps the ZFS ARC, then creates the OpenTofu access
+(`tofu@pve` and its token, whose secret is stored in `secrets.sops.yaml`). It
+can be run again safely. Details:
+[Node configuration (Ansible)](#node-configuration-ansible).
 
-Réinstallation : l'ancien token a disparu avec le système, mais son secret est
-encore dans `secrets.sops.yaml`. Le playbook le détecte (le token n'existe pas)
-et en crée un nouveau, qui remplace l'ancien secret.
+Reinstallation: the old token disappeared with the system, but its secret is
+still in `secrets.sops.yaml`. The playbook detects it (the token does not
+exist) and creates a new one, which replaces the old secret.
 
-### Étape 10 — Commiter (nouvelle installation)
+### Step 10 — Commit (new installation)
 
-Avant de commiter, complète la fiche `infra/proxmox/nodes/<nœud>/README.md`
-(matériel, réseau, limites ; copie celle d'un nœud existant) et ajoute le nœud
-au tableau « All Hosts » du `README.md`, dans le groupe Proxmox.
+Before committing, fill in the sheet `infra/proxmox/nodes/<node>/README.md`
+(hardware, network, limits; copy the one of an existing node) and add the node
+to the « All Hosts » table of `README.md`, in the Proxmox group.
 
 ```bash
-git add infra/proxmox/nodes/<nœud> infra/proxmox/ansible README.md
-git commit -m "proxmox: add <nœud>"
+git add infra/proxmox/nodes/<node> infra/proxmox/ansible infra/proxmox/versions.json README.md
+git commit -m "proxmox: add <node>"
 ```
 
 ---
 
-## Déroulement de l'installation
+## Installation flow
 
-L'installeur :
+The installer:
 
-- repère la carte réseau dont la MAC correspond (`filter.ID_NET_NAME_MAC`) ;
-- crée `rpool` en ZFS sur les disques de `disk-list` (**ils sont entièrement
-  effacés**) ;
-- configure l'IP de bootstrap (`192.168.254.<suffixe>/24`) ;
-- redémarre.
+- finds the NIC whose MAC matches (`filter.ID_NET_NAME_MAC`);
+- creates `rpool` on ZFS on the disks of `disk-list` (**they are entirely
+  wiped**);
+- configures the bootstrap IP (`192.168.254.<suffix>/24`);
+- reboots.
 
-Ensuite, premier démarrage : `first-boot.sh` puis redémarrage. Deuxième
-démarrage : `pve-net-guard`.
+Then, first boot: `first-boot.sh` then reboot. Second boot: `pve-net-guard`.
 
-## Configuration au premier démarrage (`first-boot.sh`)
+## First-boot configuration (`first-boot.sh`)
 
-Exécuté une seule fois par `proxmox-first-boot` (`ordering = "network-online"`).
+Run only once by `proxmox-first-boot` (`ordering = "network-online"`).
 
-| Étape           | Détail                                                                                                        |
-| --------------- | ------------------------------------------------------------------------------------------------------------- |
-| Sauvegarde      | `/etc/network/interfaces`, `/etc/hosts` et `/etc/resolv.conf` sont copiés dans `/root/first-boot-backup/`     |
-| Dépôts APT      | Suppression de `pve-enterprise` et `ceph` (enterprise), ajout de `pve-no-subscription` (format deb822)        |
-| Portable        | logind : fermeture du capot ignorée. Modules wifi (`iwlwifi`) et bluetooth (`btusb`) blacklistés              |
-| Nom de la carte | `/etc/systemd/network/10-trunk.link` : la carte de MAC `TRUNK_MAC` s'appelle `trunk`, puis `update-initramfs` |
-| Réseau          | amorçage : `vmbr0` VLAN-aware sur `trunk`, `vmbr0.240` → `MGMT_ADDR`, passerelle `192.168.240.254`. Remplacé ensuite par les bridges par VLAN du rôle Ansible `network` |
-| `/etc/hosts`    | le nom du nœud pointe vers l'IP mgmt, indispensable à `pve-cluster`                                           |
-| DNS             | `/etc/resolv.conf` → `192.168.240.1`, search `ma-cabane.net`                                                  |
-| Garde-fou       | Installation et activation de `pve-net-guard.service`                                                         |
-| Fin             | Redémarrage, pour appliquer le renommage de la carte et le réseau                                             |
+| Step | Detail |
+| --- | --- |
+| Backup | `/etc/network/interfaces`, `/etc/hosts` and `/etc/resolv.conf` are copied to `/root/first-boot-backup/` |
+| APT repositories | `pve-enterprise` and `ceph` (enterprise) removed, `pve-no-subscription` added (deb822 format) |
+| Laptop | logind: lid close ignored. Wifi (`iwlwifi`) and bluetooth (`btusb`) modules blacklisted |
+| NIC name | `/etc/systemd/network/10-trunk.link`: the NIC whose permanent MAC is `TRUNK_MAC` is named `trunk`, then `update-initramfs` |
+| Network | bootstrap: VLAN-aware `vmbr0` on `trunk`, `vmbr0.240` → `MGMT_ADDR`, gateway `192.168.240.254`. Then replaced by the per-VLAN bridges of the Ansible `network` role |
+| `/etc/hosts` | the node name points to the mgmt IP, required by `pve-cluster` |
+| DNS | `/etc/resolv.conf` → `192.168.240.1`, search `ma-cabane.net` |
+| Network guard | `pve-net-guard.service` installed and enabled |
+| End | Reboot, to apply the NIC rename and the network |
 
-Logs : `/var/log/first-boot-<nœud>.log` et
+Logs: `/var/log/first-boot-<node>.log` and
 `journalctl -b -1 -u 'proxmox-first-boot*'`.
 
-### Plan réseau
+### Network plan
 
-Après le rôle Ansible `network` (le first-boot ne pose qu'un réseau d'amorçage,
-`vmbr0` VLAN-aware + `vmbr0.240`) : **un bridge Linux par VLAN**, comme sur les
-hôtes NixOS. Les VM choisissent leur réseau par le nom du bridge, sans tag VLAN
-dans leur configuration.
+After the Ansible `network` role (the first boot only sets a bootstrap
+network, VLAN-aware `vmbr0` + `vmbr0.240`): **one Linux bridge per VLAN**,
+like on the NixOS hosts. The VMs choose their network by the bridge name,
+without a VLAN tag in their configuration.
 
 ```
-                switch (trunk) : non tagué = lan 254 ; tagués 32 40 240 244
+                switch (trunk): untagged = lan 254; tagged 32 40 240 244
                         │
-                      trunk  (carte réseau)
+                      trunk  (NIC)
        ┌──────────┬─────┴──────┬────────────┬────────────┐
        │      trunk.240    trunk.32     trunk.244     trunk.40
     br-lan     br-mgmt      br-dmz      br-infra      br-iot
-   (VM lan)  192.168.240.x  (VM dmz)    (VM infra)    (VM iot)
-             (admin PVE)
+   (lan VM)  192.168.240.x  (dmz VM)    (infra VM)    (iot VM)
+             (PVE admin)
 ```
 
-| VLAN          | Nom   | Réseau           | Usage côté Proxmox           |
-| ------------- | ----- | ---------------- | ---------------------------- |
-| — (non tagué) | lan   | 192.168.254.0/24 | `br-lan` : VM du lan, IP de bootstrap |
-| 240           | mgmt  | 192.168.240.0/24 | `br-mgmt` : **seule IP de l'hôte** (UI, SSH) |
-| 244           | infra | 192.168.244.0/24 | `br-infra` : VM d'infrastructure |
-| 32            | dmz   | 192.168.32.0/24  | `br-dmz` : VM exposées |
-| 40            | iot   | 192.168.40.0/24  | `br-iot` : VM domotique |
+| VLAN | Name | Network | Use on Proxmox |
+| --- | --- | --- | --- |
+| — (untagged) | lan | 192.168.254.0/24 | `br-lan`: lan VMs, bootstrap IP |
+| 240 | mgmt | 192.168.240.0/24 | `br-mgmt`: **only IP of the host** (UI, SSH) |
+| 244 | infra | 192.168.244.0/24 | `br-infra`: infrastructure VMs |
+| 32 | dmz | 192.168.32.0/24 | `br-dmz`: exposed VMs |
+| 40 | iot | 192.168.40.0/24 | `br-iot`: home automation VMs |
 
-L'hôte n'a d'IP que sur `br-mgmt` : une IP sur la dmz ou l'iot y exposerait
-l'interface Proxmox et SSH. Les bridges sont déclarés par nœud dans
-`infra/proxmox/ansible/host_vars/<nœud>.yml` (`pve_bridges`).
+The host only has an IP on `br-mgmt`: an IP on the dmz or the iot would expose
+the Proxmox UI and SSH there. The bridges are declared per node in
+`infra/proxmox/ansible/host_vars/<node>.yml` (`pve_bridges`).
 
-Pour attacher une VM à un VLAN : _Hardware → Network Device → Bridge
-`br-infra`_ (sans tag). Plus tard, ce sera fait par OpenTofu.
+A VM is attached to a VLAN by its bridge (`br-infra`, no tag), in
+`infra/tofu/proxmox/vms.tf` ([PROXMOX-VM.md](./PROXMOX-VM.md)).
 
-### Garde-fou réseau (`pve-net-guard`)
+### Network guard (`pve-net-guard`)
 
-Au démarrage qui suit `first-boot.sh`, le service envoie un ping à la passerelle
-mgmt toutes les 5 s pendant 2 min :
+At the boot following `first-boot.sh`, the service pings the mgmt gateway
+every 5 s for 2 min:
 
-- **elle répond** : la config est conservée et le service se désactive ;
-- **elle ne répond pas** : les fichiers sauvegardés sont restaurés, le `.link`
-  est supprimé, l'initramfs régénéré, puis la machine redémarre. Le nœud
-  redevient joignable sur son **IP de bootstrap** (`192.168.254.<suffixe>`, non
-  taguée).
+- **it answers**: the config is kept and the service disables itself;
+- **it does not answer**: the backed-up files are restored, the `.link` is
+  removed, the initramfs regenerated, then the machine reboots. The node can
+  be reached again on its **bootstrap IP** (`192.168.254.<suffix>`,
+  untagged).
 
-## Vérifications après installation
+### USB NIC unplugged and plugged back (`pve-trunk-reload`)
 
-| Vérification     | Commande                                                                | Attendu                                       |
-| ---------------- | ----------------------------------------------------------------------- | --------------------------------------------- |
-| Interface web    | `https://192.168.240.<suffixe>:8006`                                    | page de connexion (realm _Linux PAM_, `root`) |
-| Garde-fou        | `journalctl -b -1 -u pve-net-guard; systemctl is-enabled pve-net-guard` | « network config kept », `disabled`           |
-| first-boot       | `cat /var/log/first-boot-<nœud>.log`                                    | se termine par « first-boot done »            |
-| Nom de la carte  | `ip -br link show trunk`                                                | `trunk UP`                                    |
-| VLAN             | `bridge vlan show dev trunk`                                            | 1 PVID, 32, 40, 240, 244                      |
-| ZFS              | `zpool status rpool` ; `zfs get compression rpool`                      | `ONLINE`, `lz4`                               |
-| ARC              | `cat /sys/module/zfs/parameters/zfs_arc_max`                            | `4294967296`                                  |
-| Dépôts           | `apt update`                                                            | aucune erreur 401 enterprise                  |
-| Capot (portable) | fermer l'écran                                                          | la machine reste joignable                    |
-| Version          | `pveversion`                                                            | `pve-manager/9.x`                             |
+When the USB trunk NIC is unplugged, the kernel deletes it with its VLAN
+interfaces (`trunk.240`…), which leave their bridges. When it comes back
+(renamed `trunk` by the `.link` file), nothing re-creates them by itself. The
+Ansible `network` role installs a udev rule
+(`/etc/udev/rules.d/90-pve-trunk-reload.rules`) that starts
+`pve-trunk-reload.service` (`ifreload -a`) when `trunk` appears. Check:
+`journalctl -u pve-trunk-reload -b`.
 
-## Dépannage
+## Checks after installation
 
-### L'installation automatique ne démarre pas ou s'arrête
+| Check | Command | Expected |
+| --- | --- | --- |
+| Web interface | `https://192.168.240.<suffix>:8006` | login page (realm _Linux PAM_, `root`) |
+| Network guard | `journalctl -b -1 -u pve-net-guard; systemctl is-enabled pve-net-guard` | « network config kept », `disabled` |
+| first-boot | `cat /var/log/first-boot-<node>.log` | ends with « first-boot done » |
+| NIC name | `ip -br link show trunk` | `trunk UP` |
+| Bridges | `ip -br addr` | `br-mgmt` with the mgmt IP, the other `br-*` without IP |
+| ZFS | `zpool status rpool`; `zfs get compression rpool` | `ONLINE`, `lz4` |
+| ARC | `cat /sys/module/zfs/parameters/zfs_arc_max` | `4294967296` |
+| Repositories | `apt update` | no enterprise 401 error |
+| Lid (laptop) | close the screen | the machine stays reachable |
+| Version | `pveversion` | `pve-manager/9.x` |
 
-- Message _no network interface matched_ : le filtre `ID_NET_NAME_MAC` ne trouve
-  pas la carte. Vérifier que la carte est bien branchée. Dans le shell de
-  l'installeur (Ctrl+Alt+F3 ou `debug`) :
+## Troubleshooting
+
+### The automated installation does not start or stops
+
+- Message _no network interface matched_: the `ID_NET_NAME_MAC` filter does
+  not find the NIC. Check that the NIC is plugged in. In the installer shell
+  (Ctrl+Alt+F3 or `debug`):
   `udevadm info /sys/class/net/* | grep ID_NET_NAME_MAC`.
-- Disque introuvable : `lsblk` dans le shell de l'installeur, puis ajuster
-  `disk-list` ou utiliser `filter.ID_SERIAL`.
-- `reboot-on-error = false` : en cas d'erreur, l'installeur reste affiché pour
-  qu'on puisse lire le message.
+- Disk not found: `lsblk` in the installer shell, then adjust `disk-list` or
+  use `filter.ID_SERIAL`.
+- `reboot-on-error = false`: on error, the installer stays on screen so that
+  the message can be read.
 
-### Le nœud n'est pas joignable sur son IP mgmt
+### The node cannot be reached on its mgmt IP
 
-1. Essayer l'IP de bootstrap (`192.168.254.<suffixe>`). Si elle répond, le
-   garde-fou a remis la config d'origine :
+0. If the USB NIC was unplugged and plugged back: the kernel deleted
+   `trunk.240`… and `br-mgmt` stayed empty (only a bridge with a VM looks UP).
+   The Ansible `network` role installs a udev rule that runs `ifreload -a`
+   when the NIC comes back (see « USB NIC unplugged and plugged back »).
+   Without it (node not configured by Ansible yet), on the local console:
+   `ifreload -a`.
+1. Try the bootstrap IP (`192.168.254.<suffix>`). If it answers, the network
+   guard restored the original config:
    ```bash
    journalctl -b -1 -u pve-net-guard
-   cat /var/log/first-boot-<nœud>.log
+   cat /var/log/first-boot-<node>.log
    ```
-   Causes probables : mauvaise passerelle mgmt (`192.168.240.254`, le
-   Mikrotik ; `192.168.240.1` répond au ping mais ne route pas vers Internet), VLAN 240 non tagué sur le port du switch, ou
-   carte non renommée.
-2. Si rien ne répond : console locale (écran et clavier) :
+   Likely causes: wrong mgmt gateway (`192.168.240.254`, the Mikrotik;
+   `192.168.240.1` answers the ping but does not route to the Internet), VLAN
+   240 not tagged on the switch port, or NIC not renamed.
+2. If nothing answers: local console (screen and keyboard):
    ```bash
    ip -br addr; ip route; bridge vlan show
    cp /root/first-boot-backup/interfaces /etc/network/interfaces && ifreload -a
    ```
 
-### Relancer la configuration à la main
+### Running the first-boot configuration again by hand
 
-`first-boot.sh` est conçu pour une seule exécution. Pour réappliquer la config
-réseau, le plus simple est de réinstaller (une dizaine de minutes). Sinon,
-copier le script sur le nœud et l'exécuter après avoir restauré les fichiers de
-`/root/first-boot-backup/`.
+`first-boot.sh` is designed to run once. To apply the bootstrap network again,
+the simplest is to reinstall (about ten minutes). Otherwise, copy the script
+to the node and run it after restoring the files of
+`/root/first-boot-backup/`. Once the node is configured, the network belongs
+to the Ansible `network` role: `just pve-configure <node> --tags network`.
 
-## Configuration du nœud (Ansible)
+## Node configuration (Ansible)
 
-Après l'installation, la configuration au niveau Debian est faite par Ansible
-(`infra/proxmox/ansible/`). Le réseau reste géré par `first-boot.sh`, et les
-objets de l'API Proxmox (stockages, pare-feu, VM…) par OpenTofu. Répartition
-détaillée : [INFRA.md](../INFRA.md), « Configuration du nœud ».
+After the installation, the configuration at the Debian level (network,
+packages, OpenTofu access) is done by Ansible (`infra/proxmox/ansible/`), and
+the Proxmox API objects (storages, firewall, VMs…) by OpenTofu. Detailed
+split: [INFRA.md](../INFRA.md), « Node configuration ».
 
 ```bash
-just pve-configure <nœud> --check --diff   # à blanc : montre les changements
-just pve-configure <nœud>                  # applique
-just pve-configure <nœud> --tags tofu      # un seul rôle (base, tofu, gpu)
-just pve-upgrade <nœud>                    # mise à jour + redémarrage si nécessaire
-just pve-upgrade <nœud> -e pve_upgrade_reboot=false   # sans redémarrer
+just pve-configure <node> --check --diff   # dry run: shows the changes
+just pve-configure <node>                  # apply
+just pve-configure <node> --tags tofu      # a single role (network, base, tofu, gpu)
+just pve-upgrade <node>                    # update + reboot if needed
+just pve-upgrade <node> -e pve_upgrade_reboot=false   # without rebooting
 ```
 
-| Rôle | Ce qu'il fait |
+| Role | What it does |
 |---|---|
-| `base` | paquets (smartmontools, lm-sensors, htop, iotop-c, tmux), `smartd`, plafond de l'ARC ZFS (`pve_zfs_arc_max`) |
-| `tofu_access` | rôle `Tofu`, utilisateur `tofu@pve`, droits sur `/`, token API `tofu@pve!tofu` ; le secret est rangé dans `infra/proxmox/nodes/<nœud>/secrets.sops.yaml` (`tofu_api_token`), puis testé sur l'API |
-| `network` | `/etc/network/interfaces` : un bridge `br-<nom>` par VLAN (`pve_bridges`), IP sur le seul bridge mgmt, IPv6 désactivé sauf sur `lo` (`pve_disable_ipv6`). Validé par `ifquery`, appliqué par `ifreload -a` avec **retour arrière automatique** : un timer systemd restaure l'ancienne config au bout de 3 min si Ansible ne se reconnecte pas |
-| `upgrade` | seulement via `just pve-upgrade` (tag `upgrade`, jamais lors d'un `pve-configure`) : `apt dist-upgrade`, puis redémarrage si un nouveau noyau est installé ou si `/var/run/reboot-required` existe (désactivable : `-e pve_upgrade_reboot=false`). Le redémarrage arrête les VM du nœud |
-| `gpu_passthrough` | si `pve_gpu_passthrough_ids` est renseigné (`host_vars/<nœud>.yml`) : GPU réservé à vfio-pci, pilotes hôte bloqués ; redémarrage nécessaire |
+| `network` | `/etc/network/interfaces`: one `br-<name>` bridge per VLAN (`pve_bridges`), IP on the mgmt bridge only, IPv6 disabled except on `lo` (`pve_disable_ipv6`). Validated by `ifquery`, applied by `ifreload -a` with an **automatic rollback**: a systemd timer restores the old config after 3 min if Ansible cannot reconnect. Also `ifreload -a` when the USB trunk NIC is plugged back (udev rule) |
+| `base` | packages (smartmontools, lm-sensors, htop, iotop-c, tmux), `smartd`, ZFS ARC cap (`pve_zfs_arc_max`) |
+| `tofu_access` | role `Tofu`, user `tofu@pve`, rights on `/`, API token `tofu@pve!tofu`; the secret is stored in `infra/proxmox/nodes/<node>/secrets.sops.yaml` (`tofu_api_token`), then tested on the API |
+| `upgrade` | only through `just pve-upgrade` (tag `upgrade`, never during a `pve-configure`): `apt dist-upgrade`, then reboot if a new kernel is installed or if `/var/run/reboot-required` exists (can be disabled: `-e pve_upgrade_reboot=false`). The reboot stops the VMs of the node |
+| `gpu_passthrough` | if `pve_gpu_passthrough_ids` is set (`host_vars/<node>.yml`): GPU reserved for vfio-pci, host drivers blocked; reboot needed |
 
-Variables par nœud : `infra/proxmox/ansible/host_vars/<nœud>.yml`. Nouveau
-nœud : l'ajouter dans `inventory.yml` (IP mgmt).
+Per-node variables: `infra/proxmox/ansible/host_vars/<node>.yml`. New node:
+add it to `inventory.yml` (mgmt IP).
 
-Token perdu (le secret n'est affiché qu'une fois par Proxmox) :
+Token lost (Proxmox shows the secret only once):
 
 ```bash
 ssh root@192.168.240.<N> pveum user token remove tofu@pve tofu
-just pve-configure <nœud> --tags tofu
+just pve-configure <node> --tags tofu
 ```
 
-Lire le token : `sops -d --extract '["tofu_api_token"]' infra/proxmox/nodes/<nœud>/secrets.sops.yaml`.
+Read the token: `sops -d --extract '["tofu_api_token"]' infra/proxmox/nodes/<node>/secrets.sops.yaml`.
 
-## Étapes suivantes
+## Next steps
 
-- **VM NixOS** (OpenTofu + clan) : [PROXMOX-VM.md](./PROXMOX-VM.md).
-- Non implémenté : configuration du nœud par l'API avec OpenTofu (dépôts,
-  pare-feu, envoi des métriques, correspondance PCI du GPU), LXC `dns-01`, VM
-  `gpu-01` avec le GPU, remplacement du dossier `terraform/` actuel (son
-  `terraform.tfstate` est commité, à sortir du repo).
+- **NixOS VMs** (OpenTofu + clan): [PROXMOX-VM.md](./PROXMOX-VM.md).
+- Not implemented: node configuration through the API with OpenTofu
+  (repositories, firewall, metrics export, PCI mapping of the GPU), LXC
+  `dns-01`, VM `gpu-01` with the GPU, replacement of the current `terraform/`
+  folder (its `terraform.tfstate` is committed, to be moved out of the repo).

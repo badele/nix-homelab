@@ -131,6 +131,7 @@
         ./machines/flake-module.nix
         ./modules/flake-module.nix
         ./flakes/packages/flake-module.nix
+        ./flakes/catalog/flake-module.nix
         ./templates/flake-module.nix
       ];
     };

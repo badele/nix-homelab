@@ -28,8 +28,8 @@
         <td><a href="https://goaccess.io">https://goaccess.io</a></td>
       </tr>
       <tr>
-        <th>Nix Homelab Module</th>
-        <td><a href="../../modules/features/goaccess">modules/features/goaccess</a></td>
+        <th>Source</th>
+        <td><a href="../../modules/nixos/features/goaccess">modules/nixos/features/goaccess</a></td>
       </tr>
     </tbody>
   </table>

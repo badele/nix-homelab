@@ -1,237 +1,233 @@
-# Proxmox VE — créer une VM NixOS
+# Proxmox VE — creating a NixOS VM
 
-Ce document explique comment créer une VM NixOS sur un nœud Proxmox, pour
-n'importe quelle VM. **OpenTofu** crée la VM vide, **clan** y installe NixOS et
-la met à jour. Exemple concret : la fiche de
+This document explains how to create a NixOS VM on a Proxmox node, for any VM.
+**OpenTofu** creates the empty VM, **clan** installs NixOS in it and updates
+it. Concrete example: the sheet of
 [k3s-priv-01](../machines/k3s-priv-01/README.md).
 
-Pour l'architecture d'ensemble, voir [INFRA.md](../INFRA.md) (« Couche 1 :
-machines », « Où vit la configuration d'une machine »).
+For the overall architecture, see [INFRA.md](../INFRA.md) (« Layer 1:
+machines », « Where a machine's configuration lives »).
 
-## Prérequis
+## Prerequisites
 
-- Le nœud est prêt ([PROXMOX.md](./PROXMOX.md)) : le token OpenTofu
-  `tofu_api_token` est dans `infra/proxmox/nodes/<nœud>/secrets.sops.yaml`.
-- Le devshell est à jour (`direnv reload` ou `nix develop`) : il fournit
-  `tofu` avec le provider `bpg/proxmox`, rien n'est téléchargé par `tofu init`.
-- La clé age admin est disponible (`~/.config/sops/age/keys.txt`) : les
-  recettes déchiffrent le token et la phrase de passe de l'état avec sops.
+- The node is ready ([PROXMOX.md](./PROXMOX.md)): the OpenTofu token
+  `tofu_api_token` is in `infra/proxmox/nodes/<node>/secrets.sops.yaml`.
+- The devshell is up to date (`direnv reload` or `nix develop`): it provides
+  `tofu` with the `bpg/proxmox` provider, nothing is downloaded by `tofu init`.
+- The admin age key is available (`~/.config/sops/age/keys.txt`): the recipes
+  decrypt the token and the state passphrase with sops.
 
-## La recette `just tofu`
+## The `just tofu` recipe
 
-| Commande | Rôle |
+| Command | Role |
 |---|---|
-| `just tofu proxmox plan [args]` | calcule les changements et les enregistre dans `tfplan` (chiffré, ignoré par git) ; les arguments sont passés tels quels à `tofu plan` (`-replace=…`, `-target=…`) |
-| `just tofu proxmox apply` | applique **exactement** le `tfplan` relu, puis le supprime |
-| `just tofu proxmox <commande>` | toute autre commande, passée telle quelle avec les secrets : `output vms`, `state list`, `show`. `destroy` est refusé : `plan -destroy` puis `apply` |
+| `just tofu proxmox plan [args]` | computes the changes and saves them in `tfplan` (encrypted, ignored by git); the arguments are passed as is to `tofu plan` (`-replace=…`, `-target=…`) |
+| `just tofu proxmox apply` | applies **exactly** the reviewed `tfplan`, then deletes it |
+| `just tofu proxmox <command>` | any other command, passed as is with the secrets: `output vms`, `state list`, `show`. `destroy` is refused: `plan -destroy` then `apply` |
 
-Après chaque `apply`, commiter `infra/tofu/proxmox/terraform.tfstate`
-(chiffré) : c'est lui qui dit à OpenTofu ce qui existe déjà. Un état non commité
-et perdu oblige à réimporter les VM (`tofu import`).
+After each `apply`, commit `infra/tofu/proxmox/terraform.tfstate`
+(encrypted): it tells OpenTofu what already exists. A state that is not
+committed and gets lost forces you to re-import the VMs (`tofu import`).
 
-## Fichiers
+## Files
 
-| Fichier | Rôle | Outil |
+| File | Role | Tool |
 |---|---|---|
-| `infra/tofu/proxmox/vms.tf` | Matériel virtuel : id, CPU, RAM, disque, carte réseau, MAC fixe, IP donnée à cloud-init | OpenTofu |
-| `infra/tofu/proxmox/images.tf` | Image cloud Debian de démarrage (téléchargée une fois sur le nœud) | OpenTofu |
-| `infra/tofu/proxmox/terraform.tfstate` | État OpenTofu, **chiffré** (AES-GCM), commité | OpenTofu |
-| `infra/tofu/proxmox/secrets.sops.yaml` | `state_passphrase` (chiffrement de l'état) | sops |
-| `machines/<nom>/` | Tout ce qui est dans la VM : disque, réseau, services, fiche `README.md` | clan |
+| `infra/tofu/proxmox/vms.tf` | Virtual hardware: id, CPU, RAM, disk, NIC, fixed MAC, IP given to cloud-init | OpenTofu |
+| `infra/tofu/proxmox/images.tf` | Debian cloud boot image (downloaded once on the node) | OpenTofu |
+| `infra/tofu/proxmox/terraform.tfstate` | OpenTofu state, **encrypted** (AES-GCM), committed | OpenTofu |
+| `infra/tofu/proxmox/secrets.sops.yaml` | `state_passphrase` (state encryption) | sops |
+| `machines/<name>/` | Everything inside the VM: disk, network, services, `README.md` sheet | clan |
 
-## Fonctionnement
+## How it works
 
-1. `just tofu proxmox apply` crée la VM : UEFI, disque importé d'une image
-   cloud Debian, **une seule** carte virtio, sur le VLAN de la VM, avec une MAC
-   fixe. cloud-init dépose la clé SSH admin sur l'utilisateur `debian` (sudo
-   sans mot de passe) et pose l'IP fixe.
-2. `clan machines install` se connecte à cette Debian (nixos-anywhere, kexec),
-   partitionne le disque avec disko et installe NixOS. cloud-init ne sert plus
-   ensuite.
-3. Mises à jour : `just nixos-update <nom>` (qui lance `clan machines update`), comme toute machine clan. OpenTofu ne
-   sert plus que pour changer le matériel virtuel ou reconstruire la VM.
+1. `just tofu proxmox apply` creates the VM: UEFI, disk imported from a Debian
+   cloud image, **a single** virtio NIC, on the VLAN of the VM, with a fixed
+   MAC. cloud-init puts the admin SSH key on the `debian` user (passwordless
+   sudo) and sets the fixed IP.
+2. `clan machines install` connects to this Debian (nixos-anywhere, kexec),
+   partitions the disk with disko and installs NixOS. cloud-init is not used
+   afterwards.
+3. Updates: `just nixos-update <name>` (which runs `clan machines update`),
+   like any clan machine. OpenTofu is then only used to change the virtual
+   hardware or to rebuild the VM.
 
-## Créer une VM
+## Creating a VM
 
-### 1. Choisir les valeurs
+### 1. Choose the values
 
-| Valeur | Règle |
+| Value | Rule |
 |---|---|
-| Nom | `<rôle>-<nn>`, deux chiffres (INFRA.md, « Nommage des machines ») |
-| id de VM | libre sur le nœud (`qm list`), 100 ou plus |
-| VLAN | celui du rôle de la VM, une seule carte (INFRA.md, « Plan réseau ») : les autres VLAN passent par le routeur, l'administration aussi |
-| IP | une adresse libre du VLAN, hors plage DHCP ; passerelle `192.168.<id vlan>.254` (Mikrotik) |
-| MAC | dérivée de l'id : `BC:24:11:<id / 256>:<id % 256>:00` (en hexadécimal) |
-| Taille | INFRA.md, « Découpage en instances » (budget RAM du nœud) |
+| Name | `<role>-<nn>`, two digits (INFRA.md, « Machine naming ») |
+| VM id | free on the node (`qm list`), 100 or more |
+| VLAN | the one of the VM role, a single NIC (INFRA.md, « Network plan »): the other VLANs go through the router, administration too |
+| IP | a free address of the VLAN, outside the DHCP range; gateway `192.168.<vlan id>.254` (Mikrotik) |
+| MAC | derived from the id: `BC:24:11:<id / 256>:<id % 256>:00` (hexadecimal) |
+| Size | INFRA.md, « Splitting into instances » (RAM budget of the node) |
 
-### 2. Déclarer la VM (`infra/tofu/proxmox/vms.tf`)
+### 2. Declare the VM (`infra/tofu/proxmox/vms.tf`)
 
-Ajouter une entrée dans `local.vms` :
+Add an entry in `local.vms`:
 
 ```hcl
-<nom> = {
+<name> = {
   vm_id     = <id>
   cores     = 2
-  memory    = 4096 # Mio
-  disk_size = 32   # Gio
-  tags      = ["<rôle>"]
+  memory    = 4096 # MiB
+  disk_size = 32   # GiB
+  tags      = ["<role>"]
   nics = [
-    { bridge = "br-<vlan>", address = "192.168.<id vlan>.<n>/24", gateway = "192.168.<id vlan>.254" },
+    { bridge = "br-<vlan>", address = "192.168.<vlan id>.<n>/24", gateway = "192.168.<vlan id>.254" },
   ]
 }
 ```
 
-L'IP est déclarée deux fois : ici pour la Debian de démarrage (cloud-init), et
-dans `machines/<nom>/configuration.nix` pour NixOS. Les deux doivent être
-identiques.
+The IP is declared twice: here for the boot Debian (cloud-init), and in
+`machines/<name>/configuration.nix` for NixOS. Both must be identical.
 
-Ne pas appliquer tout de suite : la machine clan se prépare d'abord, pour
-installer NixOS juste après la création de la VM.
+Do not apply yet: prepare the clan machine first, to install NixOS right after
+the VM is created.
 
-### 3. Créer la machine clan (`machines/<nom>/`)
+### 3. Create the clan machine (`machines/<name>/`)
 
-Copier `machines/k3s-priv-01/` et adapter :
+Copy `machines/k3s-priv-01/` and adapt:
 
-| Fichier | À changer |
+| File | To change |
 |---|---|
-| `configuration.nix` | commentaire d'en-tête, `homelab.host` (hostname, description, adresse, passerelle, `nproc` = nombre de vCPU), DNS, `adminSources` (qui peut ouvrir SSH), fonctionnalités |
-| `networking.nix` | `mac` : la MAC de l'étape 1, en minuscules ; nom de l'interface = nom du VLAN |
-| `disko.nix` | btrfs sur `/dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_drive-scsi0` (premier disque de toute VM). Nœud k3s : garder celui de k3s-priv-01 (template `btrfs-k3s-node`, avec le sous-volume `@k3s-storage` des PVC). Autre VM : `just nixos-apply-disko <nom> btrfs-single-disk-subvolumes scsi-0QEMU_QEMU_HARDDISK_drive-scsi0` |
-| `README.md` | la fiche de la machine (valeurs, installation, mise à jour) |
+| `configuration.nix` | header comment, `homelab.host` (hostname, description, address, gateway, `nproc` = number of vCPUs), DNS, `adminSources` (who may open SSH), features |
+| `networking.nix` | `mac`: the MAC of step 1, lowercase; interface name = VLAN name |
+| `disko.nix` | btrfs on `/dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_drive-scsi0` (first disk of any VM). k3s node: keep the one of k3s-priv-01 (template `btrfs-k3s-node`, with the `@k3s-storage` subvolume for the PVCs). Other VM: `just nixos-apply-disko <name> btrfs-single-disk-subvolumes scsi-0QEMU_QEMU_HARDDISK_drive-scsi0` |
+| `README.md` | the machine sheet (values, install, update) |
 
-Pas de ZFS dans la VM (le nœud range déjà son disque sur ZFS) ni de
-`facter.json` : le matériel virtuel est décrit dans `vms.tf`, et le profil
-`qemu-guest` charge les pilotes virtio.
+No ZFS inside the VM (the node already stores its disk on ZFS) and no
+`facter.json`: the virtual hardware is described in `vms.tf`, and the
+`qemu-guest` profile loads the virtio drivers.
 
-Inscrire la machine dans `machines/flake-module.nix`, dans les mêmes instances
-que `k3s-priv-01` (`inventory.machines`, `base`, `users-root`, `user-badele`,
-`sshd-basic`, `tor`), avec son IP dans l'instance `internet` (adresse utilisée
-par `clan machines update`).
+Register the machine in `machines/flake-module.nix`, in the same instances as
+`k3s-priv-01` (`inventory.machines`, `base`, `users-root`, `user-badele`,
+`sshd-basic`, `tor`), with its IP in the `internet` instance (address used by
+`clan machines update`).
 
-Côté Mikrotik : la règle qui laisse le poste d'admin joindre la VM (22), et
-celles des services qu'elle publie.
+On the Mikrotik: the rule letting the admin workstation reach the VM (22), and
+the rules of the services it publishes.
 
 ```bash
-git add machines/<nom> machines/flake-module.nix
-nix eval .#nixosConfigurations.<nom>.config.networking.hostName
+git add machines/<name> machines/flake-module.nix
+nix eval .#nixosConfigurations.<name>.config.networking.hostName
 ```
 
-Les vars de la machine (clés SSH, mots de passe, token k3s…) n'ont pas à être
-générées à la main : `just nixos-install` et `just nixos-update` créent celles
-qui manquent, posent les questions éventuelles et les commitent.
+The machine vars (SSH keys, passwords, k3s token…) do not have to be generated
+by hand: `just nixos-install` and `just nixos-update` create the missing ones,
+ask the prompted ones and commit them.
 
-### 4. Créer la VM
+### 4. Create the VM
 
 ```bash
-just tofu proxmox plan         # relire : seulement la nouvelle VM (et l'image la première fois)
+just tofu proxmox plan         # review: only the new VM (and the image the first time)
 just tofu proxmox apply
-git add infra/tofu/proxmox/terraform.tfstate   # chiffré
-just tofu proxmox output vms                   # IP et commande d'installation
+git add infra/tofu/proxmox/terraform.tfstate   # encrypted
+just tofu proxmox output vms                   # IP and install command
 
 ssh-keygen -R <IP>
-ssh debian@<IP> 'hostname; ip -br addr'   # Debian, son IP
+ssh debian@<IP> 'hostname; ip -br addr'   # Debian, its IP
 ```
 
-### 5. Installer NixOS
+### 5. Install NixOS
 
 ```bash
-just nixos-install <nom> debian@<IP>
+just nixos-install <name> debian@<IP>
 ```
 
-La VM redémarre sous NixOS, avec la même IP (posée maintenant par
-`networking.nix`) et sa clé d'hôte clan : oublier celle de la Debian.
+The VM reboots into NixOS, with the same IP (now set by `networking.nix`) and
+its clan host key: forget the Debian one.
 
 ```bash
 ssh-keygen -R <IP>
 ssh root@<IP> 'hostname; ip -br addr; ip route; systemctl is-active qemu-guest-agent'
 ```
 
-### 6. Documenter
+### 6. Document
 
-- Fiche `machines/<nom>/README.md`.
-- Une ligne dans le tableau « All Hosts » du [README](../README.md), groupe
-  NixOS / clan.
-- Le tableau « VMs » de [infra/tofu/proxmox/README.md](../infra/tofu/proxmox/README.md).
+- Sheet `machines/<name>/README.md`.
+- A row in the « All Hosts » table of the [README](../README.md), NixOS /
+  clan group.
+- The « VMs » table of [infra/tofu/proxmox/README.md](../infra/tofu/proxmox/README.md).
 
-## Console de secours
+## Emergency console
 
-La console série de la VM ne dépend pas de son réseau : c'est Proxmox qui
-l'affiche.
+The serial console of the VM does not depend on its network: Proxmox displays
+it.
 
 ```bash
-ssh -t root@<nœud> qm terminal <id>   # Entrée pour l'invite, Ctrl+O pour quitter
+ssh -t root@<node> qm terminal <id>   # Enter for the prompt, Ctrl+O to quit
 ```
 
-- `ssh -t` est obligatoire : sans terminal, socat échoue
+- `ssh -t` is mandatory: without a terminal, socat fails
   (`tcgetattr … Inappropriate ioctl for device`).
-- Login `root`, mot de passe : `clan vars get <nom> user-password-root/user-password`.
-- Avant `clan machines install`, c'est la Debian de démarrage qui répond : son
-  invite s'affiche, mais elle n'a pas de mot de passe.
-- Côté NixOS, il faut `console=ttyS0,115200` dans `boot.kernelParams` (déjà dans
-  `machines/k3s-priv-01/configuration.nix`) ; sinon la console série reste
-  muette. La console web (écran) marche dans tous les cas.
+- Login `root`, password: `clan vars get <name> user-password-root/user-password`.
+- Before `clan machines install`, the boot Debian answers: its prompt shows,
+  but it has no password.
+- On the NixOS side, `console=ttyS0,115200` is needed in `boot.kernelParams`
+  (already in `machines/k3s-priv-01/configuration.nix`); otherwise the serial
+  console stays silent. The web console (screen) works in every case.
 
-## Mettre à jour
+## Updating
 
 ```bash
-just nixos-update <nom>
+just nixos-update <name>
 ```
 
-## Changer le matériel virtuel
+## Changing the virtual hardware
 
-Modifier l'entrée dans `vms.tf`, puis `just tofu proxmox plan`,
-`just tofu proxmox apply` et commiter `terraform.tfstate`.
+Change the entry in `vms.tf`, then `just tofu proxmox plan`,
+`just tofu proxmox apply` and commit `terraform.tfstate`.
 
-- CPU et RAM : changés sur place, la VM redémarre.
-- Disque : agrandi sur place (jamais réduit). Dans la VM, agrandir ensuite la
-  partition puis le système de fichiers (`growpart /dev/sda 3`,
-  `btrfs filesystem resize max /`).
-- MAC ou IP : à changer aussi dans `machines/<nom>/`, et à déployer **avant**
-  (sinon la VM redémarre sans réseau ; secours : console).
+- CPU and RAM: changed in place, the VM reboots.
+- Disk: grown in place (never shrunk). Inside the VM, then grow the partition
+  and the filesystem (`growpart /dev/sda 3`, `btrfs filesystem resize max /`).
+- MAC or IP: also change them in `machines/<name>/`, and deploy that
+  **first** (otherwise the VM reboots without network; fallback: console).
 
-## Reconstruire
+## Rebuilding
 
-Le disque est effacé : les données doivent être ailleurs (sauvegardes sur
-s3-01, Git).
+The disk is wiped: the data must be elsewhere (backups on s3-01, Git).
 
 ```bash
-just tofu proxmox plan -replace='proxmox_virtual_environment_vm.nixos["<nom>"]'
+just tofu proxmox plan -replace='proxmox_virtual_environment_vm.nixos["<name>"]'
 just tofu proxmox apply
 git add infra/tofu/proxmox/terraform.tfstate
 ssh-keygen -R <IP>
-just nixos-install <nom> debian@<IP>
+just nixos-install <name> debian@<IP>
 ```
 
-Les vars clan (clés SSH d'hôte, mots de passe, clé age) sont conservées : la
-machine reconstruite garde son identité.
+The clan vars (SSH host keys, passwords, age key) are kept: the rebuilt
+machine keeps its identity.
 
-## Supprimer
+## Deleting
 
-Retirer l'entrée de `vms.tf`, puis `just tofu proxmox plan`,
-`just tofu proxmox apply` (le disque est supprimé) et commiter
-`terraform.tfstate`. Ensuite
-`clan machines delete <nom>`, et retirer la machine de
-`machines/flake-module.nix` et des tableaux du README.
+Remove the entry from `vms.tf`, then `just tofu proxmox plan`,
+`just tofu proxmox apply` (the disk is deleted) and commit
+`terraform.tfstate`. Then `clan machines delete <name>`, and remove the
+machine from `machines/flake-module.nix` and from the README tables.
 
-## Dépannage
+## Troubleshooting
 
-- **`tofu plan` échoue en 401** : le token manque ou a été recréé. Voir
-  PROXMOX.md, puis `just pve-decrypt <nœud>`.
-- **Erreur de déchiffrement de l'état** : `TF_VAR_state_passphrase` vide
-  (clé age absente) ou différente de celle qui a chiffré l'état. Sans la bonne
-  phrase de passe, l'état est illisible : ne jamais la changer à la main.
-- **Pas de SSH sur l'image Debian** : la Debian n'a pas de mot de passe, la
-  console ne permet pas de s'y connecter ; elle montre seulement le démarrage
-  et les erreurs de cloud-init. Vérifier ce qui a été donné à cloud-init depuis
-  le nœud : `qm cloudinit dump <id> network` et `qm cloudinit dump <id> user`.
-- **`clan machines install` refuse l'utilisateur `debian`** : non testé encore.
-  Essayer `username = "root"` dans le bloc `user_account` de `vms.tf`, puis
-  reconstruire la VM.
-- **`clan machines install` ne trouve pas le disque** : `ls /dev/disk/by-id/`
-  dans la Debian. Le disque doit être `scsi-0QEMU_QEMU_HARDDISK_drive-scsi0`.
-- **Pas de réseau après l'installation** : la MAC de `networking.nix` ne
-  correspond pas à `vms.tf` (`ip -br link` depuis la console :
-  `ssh -t root@<nœud> qm terminal <id>`, Entrée pour l'invite, Ctrl+O pour
-  quitter).
-- **SSH refusé alors que la VM répond** : l'IP source n'est pas dans
-  `adminSources`, ou la règle du Mikrotik manque.
+- **`tofu plan` fails with 401**: the token is missing or was recreated. See
+  PROXMOX.md, then `just pve-decrypt <node>`.
+- **State decryption error**: `TF_VAR_state_passphrase` empty (age key
+  missing) or different from the one that encrypted the state. Without the
+  right passphrase the state cannot be read: never change it by hand.
+- **No SSH on the Debian image**: the Debian has no password, the console
+  cannot log into it; it only shows the boot and the cloud-init errors. Check
+  what was given to cloud-init from the node: `qm cloudinit dump <id> network`
+  and `qm cloudinit dump <id> user`.
+- **`clan machines install` refuses the `debian` user**: not tested yet. Try
+  `username = "root"` in the `user_account` block of `vms.tf`, then rebuild
+  the VM.
+- **`clan machines install` cannot find the disk**: `ls /dev/disk/by-id/` in
+  the Debian. The disk must be `scsi-0QEMU_QEMU_HARDDISK_drive-scsi0`.
+- **No network after the install**: the MAC of `networking.nix` does not match
+  `vms.tf` (`ip -br link` from the console: `ssh -t root@<node> qm terminal
+  <id>`, Enter for the prompt, Ctrl+O to quit).
+- **SSH refused while the VM answers**: the source IP is not in
+  `adminSources`, or the Mikrotik rule is missing.

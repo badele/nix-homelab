@@ -28,8 +28,8 @@
         <td><a href="https://github.com/zitadel/zitadel">https://github.com/zitadel/zitadel</a></td>
       </tr>
       <tr>
-        <th>Nix Homelab Module</th>
-        <td><a href="../../modules/features/zitadel">modules/features/zitadel</a></td>
+        <th>Source</th>
+        <td><a href="../../modules/nixos/features/zitadel">modules/nixos/features/zitadel</a></td>
       </tr>
     </tbody>
   </table>
@@ -315,7 +315,7 @@ On clan admin desktop
 
 ```bash
 rm -rf vars/per-machine/MACHINE/zitadel
-clan machines update MACHINE
+just nixos-update MACHINE
 ```
 
 ---

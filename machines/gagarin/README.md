@@ -49,11 +49,11 @@ Quick access panels for system management:
 
 ```bash
 # From local machine
-clan machines update gagarin
+just nixos-update gagarin
 
 # Or locally on gagarin
 cd ~/ghq/github.com/badele/nix-homelab
-just nixos-update
+just local-update
 ```
 
 ### User Configuration

@@ -28,8 +28,8 @@
         <td><a href="https://www.authelia.com/">https://www.authelia.com/</a></td>
       </tr>
       <tr>
-        <th>Nix Homelab Module</th>
-        <td><a href="../../modules/features/authelia">modules/features/authelia</a></td>
+        <th>Source</th>
+        <td><a href="../../modules/nixos/features/authelia">modules/nixos/features/authelia</a></td>
       </tr>
     </tbody>
   </table>

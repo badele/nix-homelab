@@ -28,8 +28,8 @@
         <td><a href="https://github.com/sissbruecker/linkding">https://github.com/sissbruecker/linkding</a></td>
       </tr>
       <tr>
-        <th>Nix Homelab Module</th>
-        <td><a href="../../modules/features/linkding">modules/features/linkding</a></td>
+        <th>Source</th>
+        <td><a href="../../modules/nixos/features/linkding">modules/nixos/features/linkding</a></td>
       </tr>
     </tbody>
   </table>

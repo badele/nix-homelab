@@ -342,9 +342,17 @@ precommit-install:
 ###############################################################################
 # Documentation
 ###############################################################################
+# Render the d2 diagrams (docs/*.d2 -> docs/imgs/*.svg, light and dark mode)
+[group('documentation')]
+@doc-diagrams:
+    d2 --theme 0 --dark-theme 200 --pad 20 docs/stack.d2 docs/imgs/stack.svg
+
 # Update documentation
 [group('documentation')]
 @doc-update:
+    # Diagrams
+    just doc-diagrams
+
     # Generate all templates
     python scripts/get_app_list.py
 

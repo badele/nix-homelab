@@ -3,7 +3,21 @@
 nix-homelab provides modules that interact with each other, usually locally,
 without requiring each service to be configured individually.
 
-Below is the list of applications and services provided by nix-homelab.
+Below is the list of applications and services provided by nix-homelab. The
+entries come from three sources:
+
+| Source | What | Platforms |
+|---|---|---|
+| NixOS features: `homelab.features.<name>.appInfos` (`modules/nixos/features/`) | services deployed on the machines | `nixos`, `podman` |
+| Catalog: `catalog/default.nix` | components that are not a NixOS feature: OpenTofu, Proxmox VE, Flux | `nixos`, `bare-metal`, `k8s` |
+| `homelab/*` annotations of the `HelmRelease` (`kubernetes/`, see [flux](./features/flux.md)) | applications deployed by Flux | `k8s` |
+
+The platform tells where the component runs:
+
+- `nixos`: on NixOS, as a native service or a tool of the devshell (OpenTofu);
+- `podman`: in a Podman container, on a NixOS machine;
+- `bare-metal`: directly on the hardware, not NixOS (Proxmox VE);
+- `k8s`: in a k3s cluster.
 
 This documentation is documentation as code. It is generated with the following
 command:
@@ -98,6 +112,17 @@ just doc-update
     </tr>
     <tr>
       <td align="center">
+        <img src="https://cdn.jsdelivr.net/gh/simple-icons/simple-icons/icons/flux.svg" width="48" height="48" alt="Flux"/>
+      </td>
+      <td>
+        <a href="/docs/features/flux.md">Flux 📚</a>
+      </td>
+      <td>k8s</td>
+      <td>2.10.0</td>
+      <td>GitOps: each k3s cluster applies its folder of kubernetes/clusters (installed by the k3s feature)</td>
+    </tr>
+    <tr>
+      <td align="center">
         <img src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/garage.png" width="48" height="48" alt="Garage"/>
       </td>
       <td>
@@ -175,6 +200,17 @@ just doc-update
     </tr>
     <tr>
       <td align="center">
+        <img src="https://cdn.jsdelivr.net/gh/simple-icons/simple-icons/icons/opentofu.svg" width="48" height="48" alt="OpenTofu"/>
+      </td>
+      <td>
+        <a href="/docs/features/opentofu.md">OpenTofu 📚</a>
+      </td>
+      <td>nixos</td>
+      <td>1.13.12</td>
+      <td>Creates the VMs on Proxmox (provider bpg/proxmox 0.123.1)</td>
+    </tr>
+    <tr>
+      <td align="center">
         <img src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/proxmox.png" width="48" height="48" alt="Proxmox VE"/>
       </td>
       <td>
@@ -183,6 +219,17 @@ just doc-update
       <td>nixos</td>
       <td>9.2.10</td>
       <td>Virtualization host with Proxmox VE on NixOS</td>
+    </tr>
+    <tr>
+      <td align="center">
+        <img src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/proxmox.png" width="48" height="48" alt="Proxmox VE"/>
+      </td>
+      <td>
+        <a href="/docs/features/proxmox-ve.md">Proxmox VE 📚</a>
+      </td>
+      <td>bare-metal</td>
+      <td>9.3-1</td>
+      <td>Hypervisor of the homelab: VMs (k3s, gpu) and LXC</td>
     </tr>
     <tr>
       <td align="center">

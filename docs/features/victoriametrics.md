@@ -28,8 +28,8 @@
         <td><a href="https://victoriametrics.com/">https://victoriametrics.com/</a></td>
       </tr>
       <tr>
-        <th>Nix Homelab Module</th>
-        <td><a href="../../modules/features/victoriametrics">modules/features/victoriametrics</a></td>
+        <th>Source</th>
+        <td><a href="../../modules/nixos/features/victoriametrics">modules/nixos/features/victoriametrics</a></td>
       </tr>
     </tbody>
   </table>

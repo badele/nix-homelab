@@ -10,7 +10,7 @@ just debug-repl
 
 ### Show all values
 
-Lors d'un `just debug-repl` si vous obtenez des résultats de la forme suivante
+If `just debug-repl` returns results of the following form
 
 ```ŧext
 [
@@ -19,14 +19,14 @@ Lors d'un `just debug-repl` si vous obtenez des résultats de la forme suivante
 ]
 ```
 
-Vous pouvez utiliser l'option `:p` afin d'afficher tous les attributs
+use the `:p` option to show all the attributes
 
 ```bash
 just debug-repl
 :p NixosConfigurations.xxx.xxx
 ```
 
-Vous pouvez égallement évaluer avec la commande suivante
+You can also evaluate with the following command
 
 ```bash
 nix eval .#nixosConfigurations.xxx.xxx

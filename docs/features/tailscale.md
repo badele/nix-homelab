@@ -28,8 +28,8 @@
         <td><a href="https://tailscale.com">https://tailscale.com</a></td>
       </tr>
       <tr>
-        <th>Nix Homelab Module</th>
-        <td><a href="../../modules/features/tailscale">modules/features/tailscale</a></td>
+        <th>Source</th>
+        <td><a href="../../modules/nixos/features/tailscale">modules/nixos/features/tailscale</a></td>
       </tr>
     </tbody>
   </table>

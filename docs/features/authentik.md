@@ -28,8 +28,8 @@
         <td><a href="https://github.com/goauthentik/authentik">https://github.com/goauthentik/authentik</a></td>
       </tr>
       <tr>
-        <th>Nix Homelab Module</th>
-        <td><a href="../../modules/features/authentik">modules/features/authentik</a></td>
+        <th>Source</th>
+        <td><a href="../../modules/nixos/features/authentik">modules/nixos/features/authentik</a></td>
       </tr>
     </tbody>
   </table>

@@ -28,8 +28,8 @@
         <td><a href="https://github.com/sissbruecker/grist">https://github.com/sissbruecker/grist</a></td>
       </tr>
       <tr>
-        <th>Nix Homelab Module</th>
-        <td><a href="../../modules/features/grist">modules/features/grist</a></td>
+        <th>Source</th>
+        <td><a href="../../modules/nixos/features/grist">modules/nixos/features/grist</a></td>
       </tr>
     </tbody>
   </table>

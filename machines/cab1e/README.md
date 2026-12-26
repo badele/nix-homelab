@@ -43,7 +43,7 @@ services:
 
 ### Host Configuration
 
-First, follow the general documentation on [preparing a host](/hosts/README.md).
+First, follow the general documentation on [adding a machine](../../docs/ADD-MACHINE.md).
 
 ## Instance Creation
 
