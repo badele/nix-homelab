@@ -92,6 +92,8 @@
           # same nixpkgs as the Flux installed by the k3s feature: same version.
           kubectl
           fluxcd
+          kubernetes-helm # scripts/k8s_render.py (just k8s-scan)
+          trivy # security scans (just k8s-scan)
 
           # Certificate
           step-cli
