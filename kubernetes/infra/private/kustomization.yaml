@@ -1,6 +1,10 @@
-# Infra of the private cluster
+# Infra of the private cluster: chart sources and controllers. Their
+# configuration (issuers, certificates) is in configs/, applied afterwards by
+# the Kustomization infra-configs (it needs the CRDs installed here).
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
   - ../base/sources
+  - ../base/cert-manager
   - sops-canary.sops.yaml
+  - hetzner-token.sops.yaml

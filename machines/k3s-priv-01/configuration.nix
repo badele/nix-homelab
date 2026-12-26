@@ -16,7 +16,8 @@
 #   VLANs reach it through the router (LAN → 443, admin → 22/6443).
 # - Emergency access without the VM network: Proxmox console
 #   (`qm terminal 101` on pve-01, serial console).
-# - Role: k3s server (feature k3s, docs/features/k3s.md); Flux to come. See INFRA.md.
+# - Role: k3s server (feature k3s, docs/features/k3s.md), apps deployed by
+#   Flux (kubernetes/, docs/FLUX.md). See INFRA.md.
 
 let
   # Sources allowed to open SSH (the admin workstation, INFRA.md « Network plan »).
@@ -76,6 +77,17 @@ in
           url = "https://github.com/badele/nix-homelab";
           branch = "main";
           path = "./kubernetes/clusters/private";
+        };
+
+        # Apps deployed by Flux (kubernetes/apps/): DNS and menu entries.
+        # HTTPS: wildcard certificate of the cluster (cert-manager, docs/FLUX.md).
+        apps.it-tools = {
+          displayName = "IT Tools";
+          category = "Essentials";
+          icon = "sh-it-tools";
+          description = "Handy online tools for developers";
+          publish.dns = [ "private" ];
+          publish.menu = [ "private" ];
         };
       };
     };

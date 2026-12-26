@@ -49,7 +49,9 @@ clan vars get k3s-priv-01 user-password-root/user-password   # root password (on
   `main` branch of github.com/badele/nix-homelab. SOPS age key: clan var
   `k3s-flux-age`.
 
-To come (phase 1): test application it-tools.
+First app: it-tools, deployed by Flux
+([`kubernetes/apps/base/it-tools`](../../kubernetes/apps/base/it-tools)), name
+and menu published by `homelab.features.k3s.apps`.
 
 Cluster access (kubectl, k9s): [docs/K3S-ACCESS.md](../../docs/K3S-ACCESS.md),
 `just k3s-kubeconfig k3s-priv-01`.

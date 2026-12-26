@@ -118,7 +118,7 @@ same order (see Rebuild). A phase is done when its completion criterion is check
 | **Prerequisites** | Remote Git, admin age key, off-site S3 account, network (VLANs, firewall, DNS), NixOS 26.11 | — | Without them, nothing can be rebuilt or communicate | in progress |
 | **0. Physical base** | **s3-01** (Garage), **Proxmox** on pve-01 | Prerequisites | The two physical machines everything else uses: backup storage and hypervisor | ✅ 0a s3-01 · ✅ 0b Proxmox |
 | **1. Private cluster** | OpenTofu, VM `k3s-priv-01`, NixOS + k3s, Flux | Phase 0 (Proxmox) | First cluster, not exposed to the Internet | in progress |
-| **2. Shared cluster infrastructure** | cert-manager, external-dns, VolSync, CloudNativePG, monitoring | Phase 1, phase 0 (Garage) | The shared base must exist before the apps, and the backups before the data | to do |
+| **2. Shared cluster infrastructure** | cert-manager, external-dns, VolSync, CloudNativePG, monitoring | Phase 1, phase 0 (Garage) | The shared base must exist before the apps, and the backups before the data | in progress |
 | **3. Private apps** | homepage, gatus, grafana/victoriametrics, open-webui…; VM `gpu-01` (ollama), LXC `dns-01` | Phase 2 | First data to protect: only once backup **and** restore are proven | to do |
 | **4. Public cluster** | VM `k3s-pub-01` (dmz), 80/443 forwarding, crowdsec, published apps | Phases 2 and 3 (monitoring in place) | Exposed to the Internet: last, once everything is monitored and backed up | to do |
 | **5. Cloud (optional)** | `k3s-cloud-01` (disaster recovery) | Prerequisites, phase 0 (or off-site S3) | Only if needed | to do |
@@ -192,7 +192,9 @@ redeploys it-tools without intervention.
 
 | Step | State |
 |---|---|
-| cert-manager, external-dns, ingress | ⬜ |
+| Ingress: Traefik (k3s) | ✅ |
+| cert-manager: wildcard `*.ma-cabane.net` (Let's Encrypt, DNS-01 Hetzner), default certificate of Traefik ([docs/FLUX.md](docs/FLUX.md), « Certificates ») | 🔧 |
+| App names in blocky: `homelab.features.k3s.apps` (external-dns not needed for the private cluster) | ✅ |
 | VolSync (restic → `backup-private`), CloudNativePG (Barman → Garage) | ⬜ |
 | Monitoring | ⬜ |
 | Restore test of a PVC and a database on a new cluster ([docs/K3S-BACKUP.md](docs/K3S-BACKUP.md)) | ⬜ |

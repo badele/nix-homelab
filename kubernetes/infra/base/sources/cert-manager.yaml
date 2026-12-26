@@ -1,0 +1,24 @@
+# cert-manager (official chart, OCI) and the Hetzner DNS-01 webhook (official
+# Hetzner chart). Versions followed by Renovate.
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata:
+  name: cert-manager
+  namespace: flux-system
+spec:
+  interval: 12h
+  layerSelector:
+    mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
+    operation: copy
+  url: oci://quay.io/jetstack/charts/cert-manager
+  ref:
+    tag: v1.21.3
+---
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: HelmRepository
+metadata:
+  name: hetzner
+  namespace: flux-system
+spec:
+  interval: 12h
+  url: https://charts.hetzner.cloud

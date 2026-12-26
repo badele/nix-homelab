@@ -1,5 +1,5 @@
-# Shared base of the cluster: chart sources, then (later) cert-manager,
-# external-dns, VolSync, CloudNativePG, monitoring.
+# Shared base of the cluster: chart sources and controllers (cert-manager;
+# later VolSync, CloudNativePG, monitoring). Their configuration: infra-configs.
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
 metadata:
