@@ -1,0 +1,26 @@
+# Wildcard certificate of the private cluster, default certificate of Traefik:
+# every Ingress gets valid HTTPS without TLS settings of its own.
+# Traefik (k3s) runs in kube-system: the Secret must live there too.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: wildcard-ma-cabane-net
+  namespace: kube-system
+spec:
+  secretName: wildcard-ma-cabane-net-tls
+  issuerRef:
+    kind: ClusterIssuer
+    name: letsencrypt-staging # → letsencrypt once the staging certificate is Ready
+  commonName: "*.ma-cabane.net"
+  dnsNames:
+    - "*.ma-cabane.net"
+    - ma-cabane.net
+---
+apiVersion: traefik.io/v1alpha1
+kind: TLSStore
+metadata:
+  name: default
+  namespace: kube-system
+spec:
+  defaultCertificate:
+    secretName: wildcard-ma-cabane-net-tls

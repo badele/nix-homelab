@@ -1,0 +1,18 @@
+# Configuration of the infra controllers (issuers, certificates): applied once
+# the infra (and so the CRDs of cert-manager) is ready.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: infra-configs
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: infra
+  interval: 10m
+  retryInterval: 1m
+  path: ./kubernetes/infra/private/configs
+  prune: true
+  wait: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system

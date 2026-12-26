@@ -6,7 +6,7 @@ metadata:
   namespace: flux-system
 spec:
   dependsOn:
-    - name: infra
+    - name: infra-configs
   interval: 10m
   retryInterval: 1m
   path: ./kubernetes/apps/private

@@ -1,7 +1,7 @@
 # Building a stack
 
-> **Draft.** Steps 1 to 5 work (✅), step 7 is in progress (🔧, first app
-> it-tools deployed). Step 6 describes what is planned (🚧): not in place yet.
+> **Draft.** Steps 1 to 5 work (✅), steps 6 and 7 are in progress (🔧:
+> cert-manager, first app it-tools).
 
 This guide gives the **order** of the steps, each with its commands and its
 completion criterion. It does not copy the procedures: each step links to its
@@ -182,25 +182,27 @@ is `Ready` on the last commit of `main`.
 [features/k3s.md](./features/k3s.md) (Flux section),
 [features/flux.md](./features/flux.md).
 
-## Step 6 — Shared cluster infrastructure 🚧
+## Step 6 — Shared cluster infrastructure 🔧
 
-> Not in place yet. What follows describes the target.
+> Started: cert-manager (wildcard certificate, default of Traefik). The rest
+> describes the target.
 
 **Result**: the base the applications need, without rewriting it for each one:
 certificates, DNS, backups, databases, monitoring.
 
-Planned tree:
+Tree (🔧 in progress, 🚧 planned):
 
 ```
 kubernetes/
 ├── infra/
-│   ├── cert-manager/      # wildcard certificate (DNS-01)
-│   ├── external-dns/      # DNS from the Ingresses
-│   ├── volsync/           # PVC backups (restic → Garage)
-│   ├── cloudnative-pg/    # Postgres operator
-│   └── monitoring/
-├── apps/                  # step 7
-└── clusters/<cluster>/    # uses infra/ then apps/ (dependsOn), cluster patches
+│   ├── base/
+│   │   ├── cert-manager/    # wildcard certificate (DNS-01)    🔧
+│   │   ├── volsync/         # PVC backups (restic → Garage)    🚧
+│   │   ├── cloudnative-pg/  # Postgres operator                🚧
+│   │   └── monitoring/                                         🚧
+│   └── <cluster>/configs/   # issuers, certificates (after the CRDs)
+├── apps/                    # step 7
+└── clusters/<cluster>/      # infra → infra-configs → apps (dependsOn)
 ```
 
 Rule: **no stateful application before a restore has been proven** on a new
@@ -209,14 +211,16 @@ cluster.
 **Completion criterion**: a stateful test application is restored automatically
 on a rebuilt cluster.
 
-**Details**: [INFRA.md](../INFRA.md) (« What Flux manages », « Data and backups
-»), [K3S-BACKUP.md](./K3S-BACKUP.md).
+**Details**: [FLUX.md](./FLUX.md) (« Certificates »),
+[INFRA.md](../INFRA.md) (« What Flux manages », « Data and backups »),
+[K3S-BACKUP.md](./K3S-BACKUP.md).
 
 ## Step 7 — Applications through Flux 🔧
 
 > First application deployed: it-tools (no data,
 > [kubernetes/apps/base/it-tools](../kubernetes/apps/base/it-tools/helmrelease.yaml)).
-> Still to do: DNS name to the cluster, HTTPS (step 6), Renovate.
+> Name published by `homelab.features.k3s.apps`, HTTPS by the wildcard
+> certificate (step 6). Still to do: Renovate.
 
 **Result**: an application deployed by Flux, updated by Renovate (one PR per
 version), shown in the [list of features](./all-features.md).

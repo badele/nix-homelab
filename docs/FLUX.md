@@ -37,15 +37,19 @@ Kustomization flux-system       = kubernetes/clusters/<c>         kubernetes/clu
 kubernetes/
 ├── clusters/
 │   └── private/                    # root of the k3s-priv-01 cluster (Kustomization flux-system)
-│       ├── kustomization.yaml      # resources: infra.yaml, apps.yaml
-│       ├── infra.yaml              # Flux Kustomization "infra" → kubernetes/infra/private
-│       └── apps.yaml               # Flux Kustomization "apps"  → kubernetes/apps/private (dependsOn infra)
+│       ├── kustomization.yaml      # resources: infra.yaml, infra-configs.yaml, apps.yaml
+│       ├── infra.yaml              # Flux Kustomization "infra"         → kubernetes/infra/private
+│       ├── infra-configs.yaml      # Flux Kustomization "infra-configs" → kubernetes/infra/private/configs (dependsOn infra)
+│       └── apps.yaml               # Flux Kustomization "apps"          → kubernetes/apps/private (dependsOn infra-configs)
 ├── infra/
 │   ├── base/                       # shared by every cluster, never a secret
-│   │   └── sources/                # chart sources (OCIRepository app-template)
+│   │   ├── sources/                # chart sources (app-template, cert-manager, Hetzner)
+│   │   └── cert-manager/           # cert-manager + Hetzner DNS-01 webhook
 │   └── private/                    # what the private cluster takes from base/ + its own secrets
 │       ├── kustomization.yaml
-│       └── sops-canary.sops.yaml
+│       ├── sops-canary.sops.yaml
+│       ├── hetzner-token.sops.yaml # DNS-01 token (cert-manager)
+│       └── configs/                # needs the CRDs above: ClusterIssuers, wildcard certificate
 └── apps/
     ├── base/
     │   └── it-tools/               # one folder per application: namespace, HelmRelease
@@ -53,15 +57,20 @@ kubernetes/
         └── kustomization.yaml      # the applications enabled on the private cluster
 ```
 
-| Level                | Flux object                       | Applied                                           | Contains                                                                                         |
-| -------------------- | --------------------------------- | ------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `clusters/<cluster>` | Kustomization `flux-system` (Nix) | first                                             | only the two Kustomizations below                                                                |
-| `infra/<cluster>`    | Kustomization `infra`             | after `flux-system`                               | shared base: chart sources, later cert-manager, external-dns, VolSync, CloudNativePG, monitoring |
-| `apps/<cluster>`     | Kustomization `apps`              | once `infra` is Ready (`dependsOn`, `wait: true`) | the applications                                                                                 |
+| Level                     | Flux object                       | Applied                                           | Contains                                                                              |
+| ------------------------- | --------------------------------- | ------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `clusters/<cluster>`      | Kustomization `flux-system` (Nix) | first                                             | only the three Kustomizations below                                                   |
+| `infra/<cluster>`         | Kustomization `infra`             | after `flux-system`                               | chart sources and controllers: cert-manager, later VolSync, CloudNativePG, monitoring |
+| `infra/<cluster>/configs` | Kustomization `infra-configs`     | once `infra` is Ready (`dependsOn`, `wait: true`) | objects using the CRDs of the controllers: ClusterIssuers, certificates               |
+| `apps/<cluster>`          | Kustomization `apps`              | once `infra-configs` is Ready                     | the applications                                                                      |
 
 `base/` holds the definitions, `<cluster>/` decides what a cluster runs (and
 patches it: domain, size…). A future public cluster gets `clusters/public`,
 `infra/public`, `apps/public`, reusing the same `base/`.
+
+Why two infra levels: a `ClusterIssuer` cannot be applied before cert-manager
+has installed its CRDs, and Flux validates a whole Kustomization before applying
+it.
 
 The `infra` and `apps` Kustomizations decrypt the SOPS secrets with the age key
 of the cluster (secret `flux-system/sops-age`, put by the k3s feature).
@@ -228,6 +237,65 @@ Example: `it-tools`
 
 7. **Document**: `just doc-update` (the HelmRelease annotations feed
    `docs/all-features.md`).
+
+## Certificates (cert-manager)
+
+Every Ingress of the cluster gets valid HTTPS without TLS settings of its own:
+
+- cert-manager obtains a wildcard `*.ma-cabane.net` from Let's Encrypt, with a
+  **DNS-01** challenge at Hetzner (webhook `cert-manager-webhook-hetzner`): Let's
+  Encrypt only checks a TXT record, the names can stay private.
+- The certificate (Secret `kube-system/wildcard-ma-cabane-net-tls`) is the
+  default certificate of Traefik (`TLSStore` `default`).
+- The NixOS hosts keep their own certificates (Caddy, same DNS-01 at Hetzner):
+  each name is served, and its TLS terminated, where blocky points it.
+
+### Hetzner token (once)
+
+A Hetzner Console API token, **Read & Write**, of the project holding the
+`ma-cabane.net` zone (ideally a token dedicated to the cluster, to revoke it
+alone).
+
+```bash
+cat > kubernetes/infra/private/hetzner-token.sops.yaml <<'EOF'
+apiVersion: v1
+kind: Secret
+metadata:
+  name: hetzner-secret
+  namespace: cert-manager
+stringData:
+  api-token: <token>
+EOF
+sops --encrypt --in-place kubernetes/infra/private/hetzner-token.sops.yaml
+grep api-token kubernetes/infra/private/hetzner-token.sops.yaml   # must be ENC[…]
+```
+
+### Staging, then production
+
+The certificate starts with the `letsencrypt-staging` issuer (untrusted
+certificate, no rate limits). Check:
+
+```bash
+flux get kustomizations                        # infra, infra-configs Ready
+kubectl get clusterissuers                     # letsencrypt-staging, letsencrypt Ready
+kubectl -n kube-system get certificate         # wildcard-ma-cabane-net Ready
+kubectl get challenges -A                      # empty once solved
+```
+
+Once it is Ready, set `issuerRef.name` to `letsencrypt` in
+`kubernetes/infra/private/configs/wildcard-certificate.yaml`, commit, merge,
+then delete the staging Secret so the certificate is issued again:
+
+```bash
+kubectl -n kube-system delete secret wildcard-ma-cabane-net-tls
+openssl s_client -connect 192.168.244.48:443 -servername it-tools.ma-cabane.net </dev/null 2>/dev/null \
+  | openssl x509 -noout -issuer -enddate       # issuer: Let's Encrypt, ~90 days
+```
+
+Stuck: `kubectl describe certificate,certificaterequest,order,challenge -A`, and
+the webhook logs
+(`kubectl -n cert-manager logs deploy/cert-manager-webhook-hetzner`). Renewal is
+automatic (30 days before expiry).
 
 ## Adding a secret
 

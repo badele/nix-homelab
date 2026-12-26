@@ -1,0 +1,30 @@
+# cert-manager: obtains and renews the certificates (Certificate → Secret).
+# ACME DNS-01 at Hetzner through the webhook below: Let's Encrypt never has to
+# reach the cluster, the names can stay private.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: cert-manager
+  namespace: cert-manager
+  annotations:
+    homelab/description: Certificates for the cluster (Let's Encrypt, DNS-01)
+    homelab/category: Core Services
+    homelab/url: https://cert-manager.io
+spec:
+  interval: 1h
+  chartRef:
+    kind: OCIRepository
+    name: cert-manager
+    namespace: flux-system
+  install:
+    crds: CreateReplace
+  upgrade:
+    crds: CreateReplace
+  values:
+    crds:
+      enabled: true
+      keep: true # never delete the CRDs (and so every certificate) on uninstall
+    # DNS-01 propagation check: ask public resolvers (Hetzner's, like Caddy),
+    # not blocky, which answers itself for the homelab names
+    dns01RecursiveNameservers: 213.133.100.102:53,213.239.204.242:53,193.47.99.4:53
+    dns01RecursiveNameserversOnly: true
