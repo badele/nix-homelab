@@ -5,9 +5,10 @@
 </h1>
 <h3 align="center"><strong>Centralize the configuration of your immutable NixOS machines</strong></h3>
 <p>
-My personal homelab infrastructure, fully managed with
-<a href="https://nixos.org">NixOS</a> and <a href="./docs/clan.md"/>Clan</a>. This repository contains
-all configurations for my servers, desktops, and network devices.
+My personal homelab infrastructure, fully managed from Git: machines with
+<a href="https://nixos.org">NixOS</a> and <a href="./docs/clan.md"/>Clan</a>, applications with
+Kubernetes (k3s + Flux). This repository contains all configurations for my
+servers, desktops, and network devices.
 </p>
 <p align="center">
 <a target="_blank" href="https://github.com/badele/nix-homelab">Home</a> | <a target="_blank" href="docs/all-features.md">All homelab features</a> | <a target="_blank" href="https://labrique.ma-cabane.eu/">Public Server</a> | <a target="_blank" href="https://lampiotes.ma-cabane.eu/d/2cd7b23e-e05f-4c13-99aa-bbc1e323337c/attack?var-interval=1h&orgId=1&from=now-24h&to=now&timezone=browser&refresh=1m">Grafana Dashboard</a>
@@ -17,7 +18,7 @@ all configurations for my servers, desktops, and network devices.
 
 ### What is this?
 
-This is a complete NixOS homelab setup that manages:
+This is a hybrid NixOS + Kubernetes homelab setup that manages:
 
 - **Servers**: Public VPS (Hetzner, Infomaniak), physical servers, Raspberry Pi
 - **Desktops**: Personal laptops and workstations
@@ -67,18 +68,34 @@ Or as I like to say:
 - **Backup made easy**: Integrated backup solution
 - **Declarative**: Everything in code, no manual steps
 
-### 🛠️ Deployment Strategy
+### 🛠️ Deployment Strategy: why hybrid?
 
-I follow a hybrid approach:
+This project started as a full NixOS homelab: every application was a NixOS
+service built from nixpkgs. It works, but all the applications share a single
+`flake.lock`: updating one application means updating the lock, so rebuilding
+and redeploying every host, and a regression in one package can block all the
+others.
 
-- **NixOS services first**: Most applications run as native NixOS services
-- **Podman when needed**: Some apps use containers to:
-  - Use plugins or features not well-supported in NixOS (e.g., DokuWiki)
-  - Avoid service interruptions during system updates
-  - Maintain stability during version upgrades
+The homelab is now **hybrid**, each tool doing what it does best:
 
-This gives me the best of both worlds: NixOS reproducibility with container
-flexibility.
+- **NixOS + Clan manage the machines**: OS, network, disks, secrets, and k3s
+  itself. Declarative and reproducible, updated about once a month.
+- **Kubernetes (k3s + Flux) runs the applications**: each one is a container
+  whose version is pinned in its own manifest under `kubernetes/`, not in
+  `flake.lock`.
+- **NixOS services and rootless Podman** remain for what must stay outside a
+  cluster (DNS, backups, remote servers).
+
+What it brings:
+
+- **One application updated at a time**: one pull request per new version
+  (Renovate, being set up), merge = deployment, `git revert` = rollback, the rest of the
+  homelab untouched.
+- **A stable base**: `flake.lock` only concerns the machines.
+- **The Helm ecosystem**: official charts, shared base for ingress,
+  certificates and DNS.
+- **Fast rebuilds**: Git, a key and the backups are enough to rebuild a
+  machine or a whole cluster, at home or on a cloud hoster.
 
 ### 🔐 Disk Encryption
 
