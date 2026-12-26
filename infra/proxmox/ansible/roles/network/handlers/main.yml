@@ -1,2 +1,12 @@
 - name: Apply sysctl
   ansible.builtin.command: sysctl --system
+
+- name: Reload systemd
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+
+- name: Reload udev
+  ansible.builtin.command: udevadm control --reload
+
+- name: Update initramfs
+  ansible.builtin.command: update-initramfs -u -k all

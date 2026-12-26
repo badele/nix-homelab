@@ -22,13 +22,15 @@ with types;
 #   - pods cannot reach the private networks (192.168.0.0/16 by default),
 #     except podEgress.allowed (nftables FORWARD, before the NAT: only pods
 #     are concerned, not the host processes);
+#   - pods → the node itself: only 6443 and 10250 (nftables INPUT: the k3s
+#     network policy controller accepts pod traffic before nixos-fw);
 #   - Pod Security Admission "baseline" on every namespace except
 #     kube-system: no hostNetwork pod can bypass the rules above.
 # - Secrets: cluster token in clan vars; Kubernetes Secrets encrypted at rest.
 # - Flux (optional, flux.enable): installed by Nix from the manifests embedded
 #   in the fluxcd CLI of nixpkgs (offline, version follows flake.lock), then
 #   synced to a path of a Git repository. Nix only starts Flux: everything
-#   else in the cluster is managed by Flux (INFRA.md, « Couche 3 »).
+#   else in the cluster is managed by Flux (INFRA.md, « Layer 3 »).
 let
   appName = "k3s";
   appCategory = "Core Services";
@@ -100,7 +102,8 @@ let
   allowRules = [
     (allowFrom cfg.apiAllowedSources [ 6443 ])
     # Pods → host: API (kubernetes service 10.43.0.1:443 → node:6443) and
-    # kubelet (metrics-server). Nothing else on the host (no SSH from pods).
+    # kubelet (metrics-server). The actual filter is the nftables input chain
+    # (kube-router accepts pod traffic before nixos-fw); kept for consistency.
     (allowFrom [ cfg.clusterCidr ] [
       6443
       10250
@@ -133,6 +136,18 @@ let
         type ipv4_addr
         flags interval
         ${setOrEmpty ([ cfg.clusterCidr ] ++ cfg.ingressAllowedSources)} # pods: an app calling another one by its public name
+      }
+
+      # Pods → the node itself: only the API (kubernetes service 10.43.0.1:443
+      # → node:6443) and the kubelet (metrics-server). The k3s network policy
+      # controller (kube-router) ACCEPTs pod traffic in INPUT before nixos-fw,
+      # so the NixOS firewall never sees it: filtered here (no SSH from pods).
+      chain input {
+        type filter hook input priority -10; policy accept;
+        ip saddr ${cfg.clusterCidr} ct state established,related accept
+        ip saddr ${cfg.clusterCidr} tcp dport { 6443, 10250 } accept
+        ip saddr ${cfg.clusterCidr} icmp type echo-request accept
+        ip saddr ${cfg.clusterCidr} drop
       }
 
       chain forward {
@@ -504,7 +519,11 @@ in
 
       # root on the node (console, SSH): kubectl / k9s without extra setup
       environment.variables.KUBECONFIG = "/etc/rancher/k3s/k3s.yaml";
-      environment.systemPackages = [ pkgs.k9s ];
+      # nftables: inspect the isolation table (nft list table inet k3s-isolation)
+      environment.systemPackages = [
+        pkgs.k9s
+        pkgs.nftables
+      ];
 
       ##########################################################################
       # Network isolation
@@ -569,7 +588,7 @@ in
       };
 
       # The age key goes in the cluster from the clan var, never through the
-      # Nix store (INFRA.md, règle 1 de la couche 3)
+      # Nix store (INFRA.md, « k3s installed by NixOS », rule 1)
       systemd.services.k3s-flux-sops = mkIf cfg.flux.sops.enable {
         description = "Flux SOPS age key (secret flux-system/sops-age)";
         after = [ "k3s.service" ];
