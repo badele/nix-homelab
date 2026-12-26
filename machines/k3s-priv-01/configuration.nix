@@ -80,14 +80,14 @@ in
         };
 
         # Apps deployed by Flux (kubernetes/apps/): DNS and menu entries.
-        # it-tools: not published yet, constellation still serves the name.
+        # HTTPS: wildcard certificate of the cluster (cert-manager, docs/FLUX.md).
         apps.it-tools = {
           displayName = "IT Tools";
           category = "Essentials";
           icon = "sh-it-tools";
           description = "Handy online tools for developers";
-          # publish.dns = [ "private" ];
-          # publish.menu = [ "private" ];
+          publish.dns = [ "private" ];
+          publish.menu = [ "private" ];
         };
       };
     };

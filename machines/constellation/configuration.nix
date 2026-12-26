@@ -251,9 +251,12 @@ in
         cab1e = [ "netbird" ];
       };
 
+      # it-tools: name and menu now published by k3s-priv-01 (Flux). Kept
+      # running here as a fallback (192.168.244.29) until the migration is
+      # confirmed; rollback: restore publish.dns, drop the homepage override.
       it-tools.enable = true;
       it-tools.openFirewall = true;
-      it-tools.publish.dns = [ "private" ];
+      it-tools.homepage = lib.mkForce null;
       it-tools.dnsTargetAddress = allocateIPForService "infra" "it-tools";
       it-tools.listenInterfaces = lib.mkForce [
         "br-infra"
