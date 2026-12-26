@@ -361,6 +361,38 @@ k8s-scan APP *ARGS:
     done
     $detail || echo "(summary: add --detail for the full report)"
 
+[doc('Posture scan of a Flux app (kubernetes/*/base/APP) with kubescape: manifests as rendered, frameworks NSA, MITRE and CIS. Summary by default. ARGS, any order: --detail (full report), other kubescape scan flags (--severity-threshold=high…)')]
+[group('k3s')]
+k8s-kubescape APP *ARGS:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    for tool in kubescape helm python3; do
+      command -v "$tool" >/dev/null || { echo "error: $tool not found, load the devshell (nix develop)" >&2; exit 1; }
+    done
+    out="$(mktemp -d)"
+    trap 'rm -rf "$out"' EXIT
+    detail=false
+    args=()
+    for arg in {{ARGS}}; do
+      if [ "$arg" = "--detail" ]; then detail=true; else args+=("$arg"); fi
+    done
+    mkdir "$out/manifests"
+    python3 scripts/k8s_render.py "{{APP}}" "$out/manifests" > /dev/null
+    # --keep-local: nothing sent to the kubescape SaaS (controls are downloaded
+    # from the public regolibrary at each run)
+    scan=(kubescape scan framework nsa,mitre,cis-v1.12.0 "$out/manifests" --keep-local --logger warning)
+    echo "=== {{APP}}: manifests (kubescape, NSA, MITRE, CIS) ==="
+    if $detail; then
+      "${scan[@]}" "${args[@]}"
+    else
+      # messages in a file: shown only on failure (bad flag, threshold exceeded…)
+      rc=0
+      "${scan[@]}" --format json --output "$out/report.json" "${args[@]}" > "$out/log" 2>&1 || rc=$?
+      [ -s "$out/report.json" ] && python3 scripts/kubescape_summary.py "$out/report.json"
+      if [ "$rc" -ne 0 ]; then grep -m1 "^Error" "$out/log" >&2 || cat "$out/log" >&2; exit "$rc"; fi
+      echo "(summary: add --detail for the full report)"
+    fi
+
 ###############################################################################
 # Hetzner
 ###############################################################################

@@ -202,6 +202,7 @@ Example: `it-tools`
    ```bash
    kubectl kustomize kubernetes/apps/private >/dev/null        # the tree builds
    just k8s-scan <app>                                          # trivy: manifests and images
+   just k8s-kubescape <app>                                     # kubescape: NSA, MITRE, CIS posture
    # render the chart with the values of the HelmRelease
    python3 -c 'import sys,yaml; print(yaml.safe_dump(yaml.safe_load(open(sys.argv[1]))["spec"]["values"]))' \
      kubernetes/apps/base/<app>/helmrelease.yaml > /tmp/values.yaml
@@ -393,6 +394,24 @@ compare. Accepted findings go in `.trivyignore` at the root of the repo, one ID
 per line with a comment explaining why. Nothing is read from the cluster: what
 runs can also be scanned with
 `trivy k8s --include-namespaces <app> --report summary`.
+
+### Posture (kubescape)
+
+`just k8s-kubescape <app>` scans the same rendered manifests with kubescape,
+against the NSA, MITRE and CIS frameworks: a score per framework and one line
+per failed control. It complements `trivy config` on what trivy does not report:
+NetworkPolicy, CPU limits, service account token, RBAC (secrets access…). No
+image scan, trivy does it.
+
+```bash
+just k8s-kubescape it-tools                            # summary
+just k8s-kubescape it-tools --detail                   # full kubescape report
+just k8s-kubescape it-tools --severity-threshold=high  # exit 1 from a HIGH failure (CI)
+```
+
+Other `kubescape scan` flags are passed as is (`--skip-controls=C-0017`…).
+`--keep-local`: nothing is sent to the kubescape SaaS; the controls are
+downloaded from the public regolibrary at each run.
 
 ## Troubleshooting
 
