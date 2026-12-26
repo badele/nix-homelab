@@ -28,8 +28,8 @@
         <td><a href="https://0xerr0r.github.io/blocky">https://0xerr0r.github.io/blocky</a></td>
       </tr>
       <tr>
-        <th>Nix Homelab Module</th>
-        <td><a href="../../modules/features/blocky">modules/features/blocky</a></td>
+        <th>Source</th>
+        <td><a href="../../modules/nixos/features/blocky">modules/nixos/features/blocky</a></td>
       </tr>
     </tbody>
   </table>

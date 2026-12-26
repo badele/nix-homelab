@@ -2,8 +2,8 @@
 
 Single node of the private k3s cluster: internal applications, monitoring,
 internal SSO. Not exposed to the Internet. VM on [pve-01](../../infra/proxmox/nodes/pve-01/README.md).
-Architecture: [INFRA.md](../../INFRA.md) (phase 1, « Clusters public et
-privé »). Generic procedure for any VM: [docs/PROXMOX-VM.md](../../docs/PROXMOX-VM.md).
+Architecture: [INFRA.md](../../INFRA.md) (phase 1, « Public and
+private clusters »). Generic procedure for any VM: [docs/PROXMOX-VM.md](../../docs/PROXMOX-VM.md).
 This page holds what is specific to k3s-priv-01.
 
 ## VM
@@ -21,8 +21,8 @@ This page holds what is specific to k3s-priv-01.
 
 ## Network access
 
-One NIC, in INFRA. The other VLANs go through the router (INFRA.md, « Plan
-réseau ») :
+One NIC, in INFRA. The other VLANs go through the router (INFRA.md, « Network
+plan »):
 
 | From | To | Rule |
 |---|---|---|

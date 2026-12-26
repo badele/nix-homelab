@@ -1,7 +1,7 @@
 # NixOS VMs of the node. Adding a VM = one entry here, then
 # machines/<name>/ for clan (see README.md).
 #
-# One NIC per VM, on the VLAN of its role (INFRA.md, « Plan réseau »). Access
+# One NIC per VM, on the VLAN of its role (INFRA.md, « Network plan »). Access
 # from the other VLANs goes through the router (firewall), never through a
 # second NIC. The first NIC carries the default route.
 locals {

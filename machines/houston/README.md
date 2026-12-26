@@ -94,7 +94,7 @@ brute force, exploits, etc.).
    metrics for visualization in Grafana (attack trends, geographic distribution,
    ban effectiveness).
 
-![Network diagram](../../docs/hosts/houston/couch_diagram.svg)
+![Network diagram](./couch_diagram.svg)
 
 ## Initial deployment
 
@@ -123,7 +123,7 @@ nix run .#terraform
 Update host installation
 
 ```bash
-clan machines update houston
+just nixos-update houston
 ```
 
 ### Redeploy
@@ -143,5 +143,5 @@ nix run .#terraform.terraform -- destroy -target "hcloud_server.houston"
 ## Update deployment
 
 ```bash
-clan machines update houston
+just nixos-update houston
 ```

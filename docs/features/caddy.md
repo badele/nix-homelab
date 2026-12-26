@@ -28,8 +28,8 @@
         <td><a href="https://caddyserver.com">https://caddyserver.com</a></td>
       </tr>
       <tr>
-        <th>Nix Homelab Module</th>
-        <td><a href="../../modules/features/caddy">modules/features/caddy</a></td>
+        <th>Source</th>
+        <td><a href="../../modules/nixos/features/caddy">modules/nixos/features/caddy</a></td>
       </tr>
     </tbody>
   </table>

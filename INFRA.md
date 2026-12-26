@@ -1,832 +1,833 @@
-# Architecture GitOps : (Proxmox ou cloud) + OpenTofu + NixOS + k3s (Flux / Helm)
+# GitOps architecture: (Proxmox or cloud) + OpenTofu + NixOS + k3s (Flux / Helm)
 
-## Contexte
+## Context
 
-Aujourd'hui tout vit dans un seul flake (`flake.nix`, un seul `flake.lock`, plus de 15 inputs) : OS, réseau, et
-applications (`modules/nixos/features/*`). Les applis prises dans nixpkgs (ollama, open-webui, victoriametrics…)
-dépendent du lock commun : en mettre une à jour oblige à toucher le lock, donc tous les hôtes. Les applis déjà en
-conteneur (`mkRootlessPodmanService` dans `modules/nixos/homelab/helpers.nix`) ont des images non épinglées, que
-Renovate ne peut pas suivre.
+Today everything lives in a single flake (`flake.nix`, a single `flake.lock`, more than 15 inputs): OS, network, and
+applications (`modules/nixos/features/*`). The apps taken from nixpkgs (ollama, open-webui, victoriametrics…) depend
+on the shared lock: updating one of them means touching the lock, hence every host. The apps already in containers
+(`mkRootlessPodmanService` in `modules/nixos/homelab/helpers.nix`) have unpinned images, which Renovate cannot follow.
 
-Objectifs :
-- un fonctionnement **GitOps** à la manière de k8s ou Netlify : une PR par mise à jour, merge = déploiement, en
-  **pull** ; mise à jour **d'une seule appli** sans toucher au reste ;
-- une **base commune** pour les domaines, certificats, load balancer, DNS, sans la réécrire pour chaque appli ;
-- profiter de l'**écosystème Helm** (charts officiels, Renovate, Flux) ;
-- **pas d'infra surdimensionnée** : pas de cluster 3 nœuds pour quelques services. La haute disponibilité n'est pas
-  un objectif (elle n'existait pas avec hangar16) ;
-- en revanche, **pouvoir reconstruire l'infra rapidement** à partir de Git, d'une clé et des sauvegardes ;
-- **publier des services directement sur la fibre**, dans un cluster **public** isolé (DMZ), séparé du cluster
-  **privé** qui porte les applis internes ;
-- **indépendance vis-à-vis de l'hébergeur** : la même infra doit pouvoir monter sur **Proxmox + NixOS + k3s**
-  (maison) ou sur **un hébergeur cloud (ex. Hetzner) + NixOS + k3s** (reprise après sinistre).
+Goals:
+- a **GitOps** workflow in the style of k8s or Netlify: one PR per update, merge = deployment, in **pull** mode;
+  update **a single app** without touching the rest;
+- a **shared base** for domains, certificates, load balancer, DNS, without rewriting it for each app;
+- benefit from the **Helm ecosystem** (official charts, Renovate, Flux);
+- **no oversized infrastructure**: no 3-node cluster for a handful of services. High availability is not a goal (it
+  did not exist with hangar16);
+- on the other hand, **being able to rebuild the infrastructure quickly** from Git, a key and the backups;
+- **publish services directly on the fiber line**, in an isolated **public** cluster (DMZ), separate from the
+  **private** cluster that runs the internal apps;
+- **independence from the hoster**: the same infrastructure must be able to run on **Proxmox + NixOS + k3s** (home)
+  or on **a cloud hoster (e.g. Hetzner) + NixOS + k3s** (disaster recovery).
 
-## Vue d'ensemble
+## Overview
 
 ```
 OpenTofu                       clan                           Flux
-crée la machine vide      →    installe NixOS + k3s      →    déploie infra commune + applis
-(VM Proxmox ou serveur         (nixos-anywhere, disko,        (depuis Git)
- cloud, disque, IP, DNS…)       services.k3s)
+creates the empty machine  →   installs NixOS + k3s      →    deploys the shared infra + apps
+(Proxmox VM or cloud           (nixos-anywhere, disko,        (from Git)
+ server, disk, IP, DNS…)        services.k3s)
 ```
 
 ```
-                 Internet (fibre)
-                      │ 80/443 seulement (redirection sur le routeur)
+                 Internet (fiber)
+                      │ 80/443 only (port forwarding on the router)
                       ▼
-Proxmox (pve-01)                 ISO auto-install ; VM/LXC créés par OpenTofu ; VM jetables (pas de vzdump)
-├── VM k3s-pub-01 (VLAN 32 dmz)  k3s mono-nœud, Flux → kubernetes/clusters/public : applis publiées
-├── VM k3s-priv-01 (VLAN 244)    k3s mono-nœud, Flux → kubernetes/clusters/private : applis internes
-├── LXC dns-01, VM gpu-01        DNS et ollama (GPU) : ce qui doit rester hors des clusters
-└── hôte Proxmox (VLAN 240 mgmt)
-s3-01, N40L (VLAN 244)           NixOS bare metal : Garage (S3 : sauvegardes + buckets de test) → rclone → S3 hors site ;
-                                 candidat pour DNS et sonde gatus qui survivent à une panne de pve-01
-Cloud (ex. Hetzner, optionnel)   reprise après sinistre (même module k3s, mêmes manifestes) + sauvegardes hors site
-Serveurs distants                NixOS + clan + comin (podman rootless pour les applis)
+Proxmox (pve-01)                 unattended ISO; VMs/LXCs created by OpenTofu; disposable VMs (no vzdump)
+├── VM k3s-pub-01 (VLAN 32 dmz)  single-node k3s, Flux → kubernetes/clusters/public: published apps
+├── VM k3s-priv-01 (VLAN 244)    single-node k3s, Flux → kubernetes/clusters/private: internal apps
+├── LXC dns-01, VM gpu-01        DNS and ollama (GPU): what must stay outside the clusters
+└── Proxmox host (VLAN 240 mgmt)
+s3-01, N40L (VLAN 244)           NixOS bare metal: Garage (S3: backups + test buckets) → rclone → off-site S3;
+                                 candidate for a DNS and a gatus probe that survive a pve-01 outage
+Cloud (e.g. Hetzner, optional)   disaster recovery (same k3s module, same manifests) + off-site backups
+Remote servers                   NixOS + clan + comin (rootless podman for the apps)
 ```
 
-| Couche | Outil | Rôle | Rythme | Déploiement |
+| Layer | Tool | Role | Pace | Deployment |
 |---|---|---|---|---|
-| 0. Hyperviseur maison | Proxmox : ISO auto-install, **Ansible** (système), OpenTofu (API) | Installer et configurer le nœud physique | très rare | push manuel (`just`) |
-| 1. Machines | **OpenTofu** (`bpg/proxmox`, `hcloud`…) | Créer les machines vides et leurs ressources (disque, réseau, IP, pare-feu cloud, DNS public, bucket S3) | rare | push manuel (`tofu plan` puis `apply`) |
-| 2. Socle NixOS | flake + **clan**, branche stable | Installer et configurer NixOS **et k3s** | lent (lock ~ mensuel) | `clan machines install/update` ou comin |
-| 3. Plateforme et applis | k3s + **Flux** + Helm, Renovate | Tout ce qui tourne dans le cluster | rapide, par appli | pull (Flux) |
-| S. Sauvegardes (transverse) | **Garage** (S3) sur s3-01 (HP MicroServer N40L), NixOS + clan en bare metal, **rclone** vers le S3 hors site | Stocker les sauvegardes de tous les clusters, indépendamment de pve-01 et de k3s | rare | `clan machines update` |
+| 0. Home hypervisor | Proxmox: unattended ISO, **Ansible** (system), OpenTofu (API) | Install and configure the physical node | very rare | manual push (`just`) |
+| 1. Machines | **OpenTofu** (`bpg/proxmox`, `hcloud`…) | Create the empty machines and their resources (disk, network, IP, cloud firewall, public DNS, S3 bucket) | rare | manual push (`tofu plan` then `apply`) |
+| 2. NixOS base | flake + **clan**, stable branch | Install and configure NixOS **and k3s** | slow (lock ~ monthly) | `clan machines install/update` or comin |
+| 3. Platform and apps | k3s + **Flux** + Helm, Renovate | Everything running in the cluster | fast, per app | pull (Flux) |
+| S. Backups (cross-cutting) | **Garage** (S3) on s3-01 (HP MicroServer N40L), NixOS + clan on bare metal, **rclone** to the off-site S3 | Store the backups of every cluster, independently of pve-01 and k3s | rare | `clan machines update` |
 
-La couche **S** est transverse : elle n'utilise ni Proxmox (couche 0) ni OpenTofu (couche 1), seulement NixOS + clan
-directement sur la machine physique, et ne dépend d'aucun cluster. C'est volontaire : elle doit continuer de
-fonctionner quand pve-01 ou k3s sont en panne, puisque c'est d'elle que part la restauration. Détails : section
-« Machine de stockage S3 : s3-01 ».
+Layer **S** is cross-cutting: it uses neither Proxmox (layer 0) nor OpenTofu (layer 1), only NixOS + clan directly on
+the physical machine, and it depends on no cluster. This is on purpose: it must keep working when pve-01 or k3s are
+down, since the restore starts from it. Details: section « S3 storage machine: s3-01 ».
 
-OpenTofu **n'installe pas k3s** : il crée la machine sur laquelle clan installe ensuite NixOS et k3s. Le contrat entre
-les couches 1 et 2 est volontairement minimal : *une machine x86_64 avec un disque et un accès SSH root, sous
-n'importe quel Linux*. `clan machines install` (nixos-anywhere) démarre en kexec depuis ce Linux, partitionne avec
-disko et installe NixOS.
+OpenTofu **does not install k3s**: it creates the machine on which clan then installs NixOS and k3s. The contract
+between layers 1 and 2 is minimal on purpose: *an x86_64 machine with a disk and root SSH access, under any Linux*.
+`clan machines install` (nixos-anywhere) boots with kexec from this Linux, partitions with disko and installs NixOS.
 
-Le point clé : **NixOS gère la machine et k3s, Flux gère tout ce qui tourne dans k3s.** Les versions des applis
-vivent dans les `HelmRelease` et les manifestes du dossier `kubernetes/`, pas dans `flake.lock`. Le lock ne concerne
-plus que le socle.
+The key point: **NixOS manages the machine and k3s, Flux manages everything running in k3s.** The app versions live in
+the `HelmRelease` objects and the manifests of the `kubernetes/` folder, not in `flake.lock`. The lock only concerns
+the base anymore.
 
-## Où vit la configuration d'une machine
+## Where a machine's configuration lives
 
-La configuration d'une machine est rangée selon **l'outil qui la gère** :
+The configuration of a machine is stored according to **the tool that manages it**:
 
-| Géré par | Dossier | Exemples |
+| Managed by | Folder | Examples |
 |---|---|---|
-| clan / NixOS | `machines/<nom>/` (fiche : `machines/<nom>/README.md`) | s3-01, constellation, houston, gagarin |
-| Proxmox : ISO auto-install, Ansible, OpenTofu (API) | `infra/proxmox/nodes/<nom>/` (fiche, ISO, first-boot, secrets) ; variables Ansible dans `infra/proxmox/ansible/host_vars/<nom>.yml` | pve-01 |
-| VM et LXC créés par OpenTofu | `infra/tofu/…` ; et en plus `machines/<nom>/` si clan y installe NixOS | k3s-priv-01, k3s-pub-01 |
-| Réseau et appareils | `infra/network/<nom>/` (à venir) ; aujourd'hui une simple ligne dans le README | routeurs Mikrotik, box |
+| clan / NixOS | `machines/<name>/` (sheet: `machines/<name>/README.md`) | s3-01, constellation, houston, gagarin |
+| Proxmox: unattended ISO, Ansible, OpenTofu (API) | `infra/proxmox/nodes/<name>/` (sheet, ISO, first-boot, secrets); Ansible variables in `infra/proxmox/ansible/host_vars/<name>.yml` | pve-01 |
+| VMs and LXCs created by OpenTofu | `infra/tofu/…`; plus `machines/<name>/` if clan installs NixOS in it | k3s-priv-01, k3s-pub-01 |
+| Network and devices | `infra/network/<name>/` (to come); today a simple row in the README | Mikrotik routers, ISP box |
 
-Règle : **`machines/` est réservé à clan.** Clan déclare une machine pour chaque sous-dossier de `machines/`
-(`clan-core/modules/clan/module.nix`) : un dossier pour une machine non NixOS y créerait une machine fantôme et
-casserait `clan machines update` et l'évaluation du flake. La liste de tous les hôtes, groupés par outil, est dans
-le tableau « All Hosts » du [README](README.md).
+Rule: **`machines/` is reserved for clan.** Clan declares a machine for each subfolder of `machines/`
+(`clan-core/modules/clan/module.nix`): a folder for a non-NixOS machine would create a ghost machine there and break
+`clan machines update` and the flake evaluation. The list of all the hosts, grouped by tool, is in the « All Hosts »
+table of the [README](README.md).
 
-L'ancienne machine NixOS `hangar16` (et sa variante de test `hangar16-vm`) a été retirée de clan le 2026-12-24 :
-le nom désigne maintenant le nœud Proxmox de `infra/proxmox/nodes/pve-01/`. L'ancien dossier `docs/hosts/`
-(fiches générées en 2023 par invoke) a été supprimé ; les fiches vivent dans le dossier de chaque machine.
+The former NixOS machine `hangar16` (and its test variant `hangar16-vm`) was removed from clan on 2026-12-24: the
+hardware is now the Proxmox node of `infra/proxmox/nodes/pve-01/`. The old `docs/hosts/` folder (sheets generated in
+2023 by invoke) was deleted; the sheets live in the folder of each machine.
 
-### Nommage des machines
+### Machine naming
 
-- **Infrastructure : nom de rôle** `<rôle>-<nn>`, numéroté sur deux chiffres dès la première machine. Le nom dit
-  ce que fait la machine, pas le logiciel qui le fait, ni son adresse : le numéro n'est **pas** le dernier octet de
-  l'IP (qui reste libre, ex. `pve-01` en `.16`, `s3-01` en `.32`).
-- **Machines personnelles** (postes, portables) : nom libre (`gagarin`, `badxps`, `airlock`).
-- Les clusters gardent leur nom d'exposition (`kubernetes/clusters/public`, `private`) ; les VM qui les portent
-  suivent la règle des rôles.
+- **Infrastructure: role name** `<role>-<nn>`, numbered with two digits from the first machine on. The name tells
+  what the machine does, not the software doing it, nor its address: the number is **not** the last byte of the IP
+  (which stays free, e.g. `pve-01` on `.16`, `s3-01` on `.32`).
+- **Personal machines** (workstations, laptops): free name (`gagarin`, `badxps`, `airlock`).
+- The clusters keep their exposure name (`kubernetes/clusters/public`, `private`); the VMs running them follow the
+  role rule.
 
-| Rôle | Nom | État |
+| Role | Name | State |
 |---|---|---|
-| Hyperviseur Proxmox | `pve-01` (anciennement hangar16) | installé |
-| Stockage S3 (Garage : sauvegardes + buckets de test) | `s3-01` (anciennement blackbox) | installé |
-| Nœud du cluster privé | `k3s-priv-01` | à créer |
-| Nœud du cluster public | `k3s-pub-01` | à créer |
-| Nœud cloud (reprise, optionnel) | `k3s-cloud-01` | à créer |
-| ollama (GPU) | `gpu-01` | à créer |
-| DNS (blocky) | `dns-01` | à créer |
+| Proxmox hypervisor | `pve-01` (formerly hangar16) | installed |
+| S3 storage (Garage: backups + test buckets) | `s3-01` (formerly blackbox) | installed |
+| Private cluster node | `k3s-priv-01` | installed |
+| Public cluster node | `k3s-pub-01` | to create |
+| Cloud node (recovery, optional) | `k3s-cloud-01` | to create |
+| ollama (GPU) | `gpu-01` | to create |
+| DNS (blocky) | `dns-01` | to create |
 
-`houston` et `constellation` (services en production) seront renommés lors de leur migration.
+`houston` and `constellation` (services in production) will be renamed during their migration.
 
-## Phases de construction
+## Build phases
 
-Règle : **une brique ne dépend que de briques construites dans une phase précédente.** On construit dans cet ordre,
-et on reconstruit dans le même ordre (voir Reconstruction). Une phase est terminée quand son critère de fin est
-vérifié, pas quand ses fichiers existent.
+Generic procedure, step by step (commands and completion criteria): [docs/STACK.md](docs/STACK.md). This section
+keeps the state and the choices specific to this homelab.
 
-| Phase | Briques | Dépend de | Pourquoi à ce rang | État |
+Rule: **a building block only depends on blocks built in a previous phase.** Build in this order, and rebuild in the
+same order (see Rebuild). A phase is done when its completion criterion is checked, not when its files exist.
+
+| Phase | Blocks | Depends on | Why at this rank | State |
 |---|---|---|---|---|
-| **Prérequis** | Git distant, clé age admin, compte S3 hors site, réseau (VLAN, pare-feu, DNS), NixOS 26.11 | — | Sans eux, rien ne se reconstruit ni ne communique | en cours |
-| **0. Socle physique** | **s3-01** (Garage), **Proxmox** sur pve-01 | Prérequis | Les deux machines physiques que tout le reste utilise : stockage des sauvegardes et hyperviseur | ✅ 0a s3-01 · ✅ 0b Proxmox |
-| **1. Cluster privé** | OpenTofu, VM `k3s-priv-01`, NixOS + k3s, Flux | Phase 0 (Proxmox) | Premier cluster, sans exposition à Internet | à faire |
-| **2. Infra commune du cluster** | cert-manager, external-dns, VolSync, CloudNativePG, monitoring | Phase 1, phase 0 (Garage) | La base commune doit exister avant les applis, et les sauvegardes avant les données | à faire |
-| **3. Applis privées** | homepage, gatus, grafana/victoriametrics, open-webui… ; VM `gpu-01` (ollama), LXC `dns-01` | Phase 2 | Première donnée à protéger : seulement quand sauvegarde **et** restauration sont prouvées | à faire |
-| **4. Cluster public** | VM `k3s-pub-01` (dmz), redirection 80/443, crowdsec, applis publiées | Phases 2 et 3 (monitoring en place) | Exposé sur Internet : en dernier, quand tout est surveillé et sauvegardé | à faire |
-| **5. Cloud (optionnel)** | `k3s-cloud-01` (reprise après sinistre) | Prérequis, phase 0 (ou S3 hors site) | Seulement en cas de besoin | à faire |
+| **Prerequisites** | Remote Git, admin age key, off-site S3 account, network (VLANs, firewall, DNS), NixOS 26.11 | — | Without them, nothing can be rebuilt or communicate | in progress |
+| **0. Physical base** | **s3-01** (Garage), **Proxmox** on pve-01 | Prerequisites | The two physical machines everything else uses: backup storage and hypervisor | ✅ 0a s3-01 · ✅ 0b Proxmox |
+| **1. Private cluster** | OpenTofu, VM `k3s-priv-01`, NixOS + k3s, Flux | Phase 0 (Proxmox) | First cluster, not exposed to the Internet | in progress |
+| **2. Shared cluster infrastructure** | cert-manager, external-dns, VolSync, CloudNativePG, monitoring | Phase 1, phase 0 (Garage) | The shared base must exist before the apps, and the backups before the data | to do |
+| **3. Private apps** | homepage, gatus, grafana/victoriametrics, open-webui…; VM `gpu-01` (ollama), LXC `dns-01` | Phase 2 | First data to protect: only once backup **and** restore are proven | to do |
+| **4. Public cluster** | VM `k3s-pub-01` (dmz), 80/443 forwarding, crowdsec, published apps | Phases 2 and 3 (monitoring in place) | Exposed to the Internet: last, once everything is monitored and backed up | to do |
+| **5. Cloud (optional)** | `k3s-cloud-01` (disaster recovery) | Prerequisites, phase 0 (or off-site S3) | Only if needed | to do |
 
-En parallèle, dès la phase 1 : **Renovate + CI** (voir « En continu » plus bas).
+In parallel, from phase 1 on: **Renovate + CI** (see « Ongoing » below).
 
-### Prérequis (avant la phase 0)
+### Prerequisites (before phase 0)
 
-| Étape | État |
+| Step | State |
 |---|---|
-| Dépôt Git distant (GitHub) | ✅ |
-| Clé age admin + copie hors ligne | ✅ clé · ⬜ copie hors ligne à vérifier |
-| Réseau : VLAN 254 lan, 240 mgmt, 244 infra, 32 dmz, 40 iot sur le routeur ; pare-feu inter-VLAN | ✅ VLAN · ⬜ règles inter-VLAN à formaliser |
-| DNS actuel (blocky, routeur) | ✅ |
-| NixOS 26.11 sur toutes les machines ([docs/NIXOS-UPGRADE.md](docs/NIXOS-UPGRADE.md)) | ✅ branche fusionnée · ⬜ déploiement sur les machines restantes |
-| Compte S3 hors site (fournisseur à choisir : Hetzner Object Storage, Backblaze B2…) | ⬜ |
+| Remote Git repository (GitHub) | ✅ |
+| Admin age key + offline copy | ✅ key · ⬜ offline copy to check |
+| Network: VLANs 254 lan, 240 mgmt, 244 infra, 32 dmz, 40 iot on the router; inter-VLAN firewall | ✅ VLANs · ⬜ inter-VLAN rules to formalize |
+| Current DNS (blocky, router) | ✅ |
+| NixOS 26.11 on every machine ([docs/NIXOS-UPGRADE.md](docs/NIXOS-UPGRADE.md)) | ✅ branch merged · ⬜ deployment on the remaining machines |
+| Off-site S3 account (provider to choose: Hetzner Object Storage, Backblaze B2…) | ⬜ |
 
-Critère de fin : le repo se clone ailleurs, la clé age déchiffre `clan vars`, et les VLAN mgmt/infra sont routés.
+Completion criterion: the repo can be cloned elsewhere, the age key decrypts `clan vars`, and the mgmt/infra VLANs are
+routed.
 
-### Phase 0 : socle physique (s3-01, Proxmox)
+### Phase 0: physical base (s3-01, Proxmox)
 
-Deux machines physiques indépendantes l'une de l'autre. s3-01 passe **en premier** : la réinstallation de pve-01
-en Proxmox coupe ses services actuels, et ses données doivent pouvoir être sauvegardées avant.
+Two physical machines, independent of each other. s3-01 goes **first**: reinstalling pve-01 as Proxmox stops its
+current services, and their data must be backed up before.
 
-**0a. s3-01 : sauvegardes (couche S) ✅ effectué (2026-12-23)**, voir « Machine de stockage S3 : s3-01 »
+**0a. s3-01: backups (layer S) ✅ done (2026-12-23)**, see « S3 storage machine: s3-01 »
 
-| Étape | État |
+| Step | State |
 |---|---|
-| Disques vérifiés (SMART) | ✅ |
-| NixOS installé, root sur ZFS miroir (`clan machines install`, modèle disko `zfs-root-mirrored-esp`) | ✅ |
-| Réseau trunk + bridges lan/mgmt/infra (`192.168.<vlan>.32`), port du switch en trunk | ✅ |
-| Garage : nœud, buckets `backup-private` / `backup-public`, une clé S3 par cluster, HTTPS `garage.ma-cabane.net` | ✅ |
+| Disks checked (SMART) | ✅ |
+| NixOS installed, root on a ZFS mirror (`clan machines install`, disko template `zfs-root-mirrored-esp`) | ✅ |
+| Trunk network + lan/mgmt/infra bridges (`192.168.<vlan>.32`), switch port as trunk | ✅ |
+| Garage: node, buckets `backup-private` / `backup-public`, one S3 key per cluster, HTTPS `garage.ma-cabane.net` | ✅ |
 
-Critère de fin : Garage répond en HTTPS sur `garage.ma-cabane.net`, buckets et clés en place. ✅
+Completion criterion: Garage answers in HTTPS on `garage.ma-cabane.net`, buckets and keys in place. ✅
 
-La copie hors site et son test de restauration passent en phase 2 (ils attendent le compte S3 hors site). Les
-compléments de s3-01 (`smartd`, snapshots ZFS) sont dans « En continu ».
+The off-site copy and its restore test move to phase 2 (they wait for the off-site S3 account). The additions to
+s3-01 (`smartd`, ZFS snapshots) are in « Ongoing ».
 
-**0b. Proxmox sur pve-01 ✅ effectué (2026-12-24)**, voir « Couche 0 : Proxmox »
+**0b. Proxmox on pve-01 ✅ done (2026-12-24)**, see « Layer 0: Proxmox »
 
-| Étape | État |
+| Step | State |
 |---|---|
-| ISO auto-install (`infra/proxmox/nodes/pve-01/`, `just pve-iso`) | ✅ |
-| Installation automatique testée en VM QEMU (`just pve-iso-test`), clé USB (`just pve-usb-write`) | ✅ |
-| Proxmox VE 9.3 installé : ZFS `rpool` sain, IP `192.168.240.16`, first-boot et garde-fou réseau OK | ✅ |
-| Un bridge par VLAN (`br-lan`, `br-mgmt`, `br-dmz`, `br-infra`, `br-iot`), comme l'ancien hangar16, via le rôle Ansible `network` | ✅ |
-| IPv6 désactivé (sinon les bridges sans IP ont une adresse de lien local qui expose SSH et l'UI sur dmz/iot) | ✅ |
-| Passerelle mgmt corrigée en `192.168.240.254` (le first-boot avait `192.168.240.1` : pas d'accès Internet) | ✅ |
-| Playbook Ansible du nœud (`just pve-configure pve-01`) : paquets, smartd, ARC ZFS, utilisateur et token `tofu@pve` (secret dans sops, testé sur l'API) | ✅ |
+| Unattended ISO (`infra/proxmox/nodes/pve-01/`, `just pve-iso`) | ✅ |
+| Automated installation tested in a QEMU VM (`just pve-iso-test`), USB key (`just pve-usb-write`) | ✅ |
+| Proxmox VE 9.3 installed: healthy ZFS `rpool`, IP `192.168.240.16`, first-boot and network guard OK | ✅ |
+| One bridge per VLAN (`br-lan`, `br-mgmt`, `br-dmz`, `br-infra`, `br-iot`), like the former hangar16, through the Ansible `network` role | ✅ |
+| IPv6 disabled (otherwise the bridges without IP get a link-local address that exposes SSH and the UI on dmz/iot) | ✅ |
+| mgmt gateway fixed to `192.168.240.254` (the first-boot had `192.168.240.1`: no Internet access) | ✅ |
+| Ansible playbook of the node (`just pve-configure pve-01`): packages, smartd, ZFS ARC, user and token `tofu@pve` (secret in sops, tested on the API) | ✅ |
+| USB trunk NIC unplugged and plugged back: network restored by itself (udev rule → `ifreload -a`, `.link` on the permanent MAC) | ✅ tested on 2026-12-26 |
 
-Critère de fin : `https://192.168.240.16:8006` répond, les bridges `br-*` sont en place (IP sur `br-mgmt` seulement), le
-token OpenTofu ouvre l'API. ✅
+Completion criterion: `https://192.168.240.16:8006` answers, the `br-*` bridges are in place (IP on `br-mgmt` only),
+the OpenTofu token opens the API. ✅
 
-### Phase 1 : cluster privé
+### Phase 1: private cluster
 
-| Étape | État |
+| Step | State |
 |---|---|
-| Feature `modules/nixos/features/k3s/` ([doc](docs/features/k3s.md)) : k3s épinglé, token en clan vars, plages réseau par cluster, isolation (API et ingress par source, pods sans accès aux réseaux privés, Pod Security `baseline`) | 🔧 déployée (nœud `Ready`, v1.36.7) ; isolation réseau à valider |
-| Flux démarré par Nix : option `flux` de la feature k3s (manifestes de `flux install --export`, dépôt public, clé age en clan var posée dans le cluster) ; dossier `kubernetes/clusters/private` | 🔧 déployé (4 contrôleurs prêts, dépôt lu) ; dossier du cluster à pousser sur `main` |
-| Pilote en VM QEMU locale avec une appli sans état (it-tools) | ⬜ |
-| `infra/tofu/proxmox` : VM `k3s-priv-01` (une carte, INFRA `192.168.244.48`) | ✅ |
-| `clan machines install k3s-priv-01` (`machines/k3s-priv-01/`, procédure [docs/PROXMOX-VM.md](docs/PROXMOX-VM.md)), sous-volume `@k3s-storage` | ✅ |
-| Accès de secours par la console Proxmox, sans le réseau de la VM : console série activée dans NixOS (`console=ttyS0,115200`) ; test avec `qm terminal 101` sur pve-01 (et la console web) : login root (`clan vars get k3s-priv-01 user-password-root/user-password`), `kubectl get nodes`, choix d'une génération précédente dans le menu de démarrage | ⬜ |
+| Feature `modules/nixos/features/k3s/` ([doc](docs/features/k3s.md)): pinned k3s, token in clan vars, network ranges per cluster, isolation (API and ingress by source, pods without access to the private networks nor to the node, Pod Security `baseline`) | ✅ deployed (node `Ready`, v1.36.7); isolation validated on 2026-12-26 ([tests](docs/features/k3s.md#validation)) |
+| Flux started by Nix: option `flux` of the k3s feature (manifests of `flux install --export`, public repository, age key as a clan var put in the cluster); folder `kubernetes/clusters/private` | 🔧 deployed (4 controllers ready, repository read); cluster folder to push on `main` |
+| Pilot in a local QEMU VM with a stateless app (it-tools) | ⬜ |
+| `infra/tofu/proxmox`: VM `k3s-priv-01` (one NIC, INFRA `192.168.244.48`) | ✅ |
+| `clan machines install k3s-priv-01` (`machines/k3s-priv-01/`, procedure [docs/PROXMOX-VM.md](docs/PROXMOX-VM.md)), subvolume `@k3s-storage` | ✅ |
+| Emergency access through the Proxmox console, without the VM network: serial console enabled in NixOS (`console=ttyS0,115200`); test with `qm terminal 101` on pve-01 (and the web console): root login (`clan vars get k3s-priv-01 user-password-root/user-password`), `kubectl get nodes`, choice of a previous generation in the boot menu | ⬜ |
 
-Critère de fin : la VM est détruite puis reconstruite depuis Git (`tofu apply` + `clan machines install`), et Flux
-redéploie it-tools sans intervention.
+Completion criterion: the VM is destroyed then rebuilt from Git (`tofu apply` + `clan machines install`), and Flux
+redeploys it-tools without intervention.
 
-### Phase 2 : infra commune du cluster (Flux)
+### Phase 2: shared cluster infrastructure (Flux)
 
-| Étape | État |
+| Step | State |
 |---|---|
 | cert-manager, external-dns, ingress | ⬜ |
 | VolSync (restic → `backup-private`), CloudNativePG (Barman → Garage) | ⬜ |
 | Monitoring | ⬜ |
-| Test de restauration d'un PVC et d'une base sur un cluster neuf ([docs/K3S-BACKUP.md](docs/K3S-BACKUP.md)) | ⬜ |
-| `rclone sync` hors site sur s3-01 (timer systemd, identifiants en clan vars) | ⬜ (attend le compte S3) |
-| Test : restaurer un dépôt restic depuis le S3 hors site | ⬜ |
+| Restore test of a PVC and a database on a new cluster ([docs/K3S-BACKUP.md](docs/K3S-BACKUP.md)) | ⬜ |
+| Off-site `rclone sync` on s3-01 (systemd timer, credentials in clan vars) | ⬜ (waits for the S3 account) |
+| Test: restore a restic repository from the off-site S3 | ⬜ |
 
-Critère de fin : une appli de test avec état est restaurée automatiquement sur un cluster reconstruit, et une
-restauration depuis le S3 hors site fonctionne.
+Completion criterion: a stateful test app is restored automatically on a rebuilt cluster, and a restore from the
+off-site S3 works.
 
-### Phase 3 : applis privées
+### Phase 3: private apps
 
-| Étape | État |
+| Step | State |
 |---|---|
-| Migrer de pve-01 vers k3s : homepage, gatus, grafana/victoriametrics, open-webui | ⬜ |
-| Sortir ollama (VM `gpu-01`, GPU dédié) et blocky (LXC `dns-01`) du cluster | ⬜ |
-| Passer à OpenEBS ZFS LocalPV avant les applis avec état importantes | ⬜ |
+| Migrate from pve-01 to k3s: homepage, gatus, grafana/victoriametrics, open-webui | ⬜ |
+| Move ollama (VM `gpu-01`, dedicated GPU) and blocky (LXC `dns-01`) out of the cluster | ⬜ |
+| Move to OpenEBS ZFS LocalPV before the important stateful apps | ⬜ |
 
-Critère de fin : chaque appli avec état a une sauvegarde VolSync testée.
+Completion criterion: each stateful app has a tested VolSync backup.
 
-### Phase 4 : cluster public
+### Phase 4: public cluster
 
-| Étape | État |
+| Step | State |
 |---|---|
-| Vérifier l'IPv4 de la fibre (CGNAT ?) | ⬜ |
-| VM `k3s-pub-01` (VLAN 32), pare-feu inter-VLAN, exception DMZ → Garage (port S3) | ⬜ |
-| Redirection 80/443, crowdsec, DNS public | ⬜ |
-| Première appli publiée | ⬜ |
+| Check the IPv4 of the fiber line (CGNAT?) | ⬜ |
+| VM `k3s-pub-01` (VLAN 32), inter-VLAN firewall, DMZ → Garage exception (S3 port) | ⬜ |
+| 80/443 forwarding, crowdsec, public DNS | ⬜ |
+| First published app | ⬜ |
 
-Critère de fin : l'appli publiée est surveillée, sauvegardée dans `backup-public`, et le cluster public n'atteint rien
-d'autre à l'intérieur.
+Completion criterion: the published app is monitored, backed up in `backup-public`, and the public cluster reaches
+nothing else inside.
 
-### Phase 5 : cloud (optionnel)
+### Phase 5: cloud (optional)
 
-`infra/tofu/hetzner` + machine `k3s-cloud-01`. Critère de fin : une reconstruction de `public` ou `private` sur le cloud
-fonctionne avec les manifestes et les sauvegardes hors site.
+`infra/tofu/hetzner` + machine `k3s-cloud-01`. Completion criterion: a rebuild of `public` or `private` on the cloud
+works with the manifests and the off-site backups.
 
-### En continu
+### Ongoing
 
-- **Renovate + CI** dès la phase 1 : charts et images dans `kubernetes/`, `appImage` épinglées sur les serveurs
-  distants, `flake.lock` mensuel, build des machines et `clan vars check`.
-- Compléments de s3-01 : surveillance des disques (`smartd`), snapshots ZFS de `safe/var-lib`, métriques Garage
-  dans VictoriaMetrics.
-- Retirer `nixpkgs-master` et `nixpkgs-victoriametrics` du flake, puis les modules `features/*` devenus inutiles, au
-  fur et à mesure de la phase 3.
-- Accès admin : aujourd'hui, badxps est sur le LAN avec une IP fixe (réservation DHCP), et le routeur n'ouvre qu'à
-  cette IP les ports d'administration de MGMT et d'INFRA. Une machine du LAN qui prend cette IP obtient les mêmes
-  droits réseau (la clé SSH sur YubiKey reste nécessaire). Durcissements prévus :
-  - Mikrotik : bail DHCP statique (IP liée à la MAC de badxps) et ARP `reply-only` sur le LAN, pour qu'une IP posée
-    à la main ne reçoive pas de réponse ;
-  - switch : sécurité de port sur le port de badxps (MAC autorisée, autres ports sans accès aux droits admin) ;
-  - plus tard si besoin : tunnel WireGuard d'administration (l'accès admin exige une clé, plus une IP ; marche aussi
-    de l'extérieur).
+- **Renovate + CI** from phase 1 on: charts and images in `kubernetes/`, `appImage` pinned on the remote servers,
+  monthly `flake.lock`, build of the machines and `clan vars check`.
+- Additions to s3-01: disk monitoring (`smartd`), ZFS snapshots of `safe/var-lib`, Garage metrics in VictoriaMetrics.
+- Remove `nixpkgs-master` and `nixpkgs-victoriametrics` from the flake, then the `features/*` modules that became
+  useless, along phase 3.
+- Admin access: today, badxps is on the LAN with a fixed IP (DHCP reservation), and the router opens the
+  administration ports of MGMT and INFRA to this IP only. A LAN machine that takes this IP gets the same network
+  rights (the SSH key on the YubiKey is still needed). Planned hardening:
+  - Mikrotik: static DHCP lease (IP bound to the MAC of badxps) and ARP `reply-only` on the LAN, so that an IP set by
+    hand gets no answer;
+  - switch: port security on the port of badxps (allowed MAC, the other ports without the admin rights);
+  - later if needed: administration WireGuard tunnel (admin access requires a key, no longer an IP; also works from
+    outside).
 
-### Conséquences
+### Consequences
 
-- **Pas d'appli avec état avant la fin de la phase 2** (restauration locale et hors site prouvées). Le pilote k3s est une
-  exception assumée : it-tools n'a pas de données.
-- **Si s3-01 est perdu aussi** : le réinstaller (phase 0a), recopier les buckets depuis le S3 hors site avec
-  rclone, puis reprendre à la phase 1.
-- Le DNS fait partie des prérequis tant qu'il reste sur le routeur. S'il passe sur s3-01, il est installé avec la
+- **No stateful app before the end of phase 2** (local and off-site restores proven). The k3s pilot is an assumed
+  exception: it-tools has no data.
+- **If s3-01 is lost too**: reinstall it (phase 0a), copy the buckets back from the off-site S3 with rclone, then
+  resume at phase 1.
+- DNS is part of the prerequisites as long as it stays on the router. If it moves to s3-01, it is installed with
   phase 0a.
 
-## Choix et raisons
+## Choices and reasons
 
-| Choix | Pourquoi | Écarté |
+| Choice | Why | Rejected |
 |---|---|---|
-| **k3s mono-nœud** | Léger (quelques centaines de Mo), tout l'écosystème Helm/Flux, base commune fournie (ingress, cert-manager, external-dns) | Cluster 3 nœuds : sans intérêt sur un seul hôte physique. **Nomad** : licence BSL, petit écosystème, pas d'équivalent Helm |
-| **Deux clusters : public et privé**, chacun dans sa VM et son VLAN | Frontière forte entre ce qui est exposé et le reste : un cluster public compromis n'a ni accès réseau ni clé pour le privé | Un seul cluster avec namespaces et NetworkPolicies : isolation plus faible, une faille du noyau ou de k3s expose tout |
-| **OpenTofu** pour créer les machines | Déclaratif comme Nix : un fichier dit ce qui doit exister, `tofu plan` montre les changements avant de les appliquer. Un provider par hébergeur, même workflow partout | Création à la main ou script `qm create` / `hcloud server create` : suffisant pour 1 machine, mais ni état ni plan, et rien sur les ressources autour (pare-feu, DNS, S3) |
-| **k3s installé par NixOS** (`services.k3s`) | Installation en une commande avec clan, version épinglée dans le repo, bootstrap de Flux déclaré en Nix, secrets via clan vars | Talos : très bon OS k8s, mais un outil de plus alors que clan sait déjà installer et reconstruire |
-| **Flux** | Léger, déchiffrement SOPS natif, se pilote en CLI, Renovate le comprend | Argo CD : à reconsidérer si une interface web devient importante |
-| **Sauvegardes applicatives vers S3** (VolSync/restic, CloudNativePG), réplication hors site par rclone | Format indépendant de l'hébergeur : restaurable sur n'importe quel k3s, restauration déclarée dans Git | vzdump / PBS : données enfermées dans Proxmox. rclone seul : pas d'historique. Stockage partagé (iSCSI) : casse l'isolation DMZ. Velero : les objets sont déjà dans Git, conflit avec Flux |
-| **SOPS + age** pour les secrets k8s | Aucune infra, même clé admin que clan et Proxmox | **OpenBao** : plus tard, seulement pour des secrets dynamiques (voir Sécurité) |
-| **Dokploy / Coolify** | — | PaaS basés sur Docker root, état dans leur base et non dans Git, en concurrence avec la base commune. Éventuellement en bac à sable sur un sous-domaine délégué |
+| **Single-node k3s** | Light (a few hundred MB), the whole Helm/Flux ecosystem, shared base provided (ingress, cert-manager, external-dns) | 3-node cluster: pointless on a single physical host. **Nomad**: BSL license, small ecosystem, no Helm equivalent |
+| **Two clusters: public and private**, each in its own VM and VLAN | Strong boundary between what is exposed and the rest: a compromised public cluster has neither network access nor key for the private one | A single cluster with namespaces and NetworkPolicies: weaker isolation, a kernel or k3s flaw exposes everything |
+| **OpenTofu** to create the machines | Declarative like Nix: a file says what must exist, `tofu plan` shows the changes before applying them. One provider per hoster, same workflow everywhere | Creation by hand or `qm create` / `hcloud server create` script: enough for 1 machine, but neither state nor plan, and nothing for the surrounding resources (firewall, DNS, S3) |
+| **k3s installed by NixOS** (`services.k3s`) | Installation in one command with clan, version pinned in the repo, Flux bootstrap declared in Nix, secrets through clan vars | Talos: very good k8s OS, but one more tool while clan already knows how to install and rebuild |
+| **Flux** | Light, native SOPS decryption, driven from the CLI, Renovate understands it | Argo CD: to reconsider if a web interface becomes important |
+| **Application backups to S3** (VolSync/restic, CloudNativePG), off-site replication by rclone | Format independent of the hoster: restorable on any k3s, restore declared in Git | vzdump / PBS: data locked into Proxmox. rclone alone: no history. Shared storage (iSCSI): breaks the DMZ isolation. Velero: the objects are already in Git, conflict with Flux |
+| **SOPS + age** for the k8s secrets | No infrastructure, same admin key as clan and Proxmox | **OpenBao**: later, only for dynamic secrets (see Security) |
+| **Dokploy / Coolify** | — | PaaS based on root Docker, state in their database and not in Git, competing with the shared base. Possibly as a sandbox on a delegated subdomain |
 
-## Couche 0 : Proxmox (hyperviseur maison)
+## Layer 0: Proxmox (home hypervisor)
 
-### Installation automatisée de Proxmox (bare metal)
+### Automated Proxmox installation (bare metal)
 
-Proxmox fournit officiellement l'**installation automatisée** (depuis PVE 8.2) :
-- `infra/proxmox/nodes/<nœud>/answer.toml.tmpl` décrit le clavier, le fuseau horaire, le mot de passe root (haché), les
-  clés SSH, le réseau de bootstrap (filtre sur la MAC), le disque et le FS (ZFS), et un `first-boot` hook.
-- `just pve-iso <nœud> <iso>` valide les réponses et produit une ISO qui s'installe sans intervention
-  (`--fetch-from iso`, une ISO par nœud).
-- Le **first-boot hook** (`first-boot.sh`) configure le réseau VLAN, les dépôts et les réglages propres au matériel,
-  avec un garde-fou qui annule le changement réseau si la passerelle ne répond pas.
+Proxmox officially provides the **automated installation** (since PVE 8.2):
+- `infra/proxmox/nodes/<node>/answer.toml.tmpl` describes the keyboard, the timezone, the root password (hashed), the
+  SSH keys, the bootstrap network (filter on the MAC), the disk and the filesystem (ZFS), and a `first-boot` hook.
+- `just pve-iso <node> <version>` downloads the official ISO (`just pve-download-iso`), validates the answers and
+  produces an ISO that installs unattended (`--fetch-from iso`, one ISO per node).
+- The **first-boot hook** (`first-boot.sh`) configures the VLAN network, the repositories and the hardware-specific
+  settings, with a guard that reverts the network change if the gateway does not answer.
 
-Procédure pas à pas : [docs/PROXMOX.md](docs/PROXMOX.md).
+Step-by-step procedure: [docs/PROXMOX.md](docs/PROXMOX.md).
 
-### Nœud pve-01 (anciennement hangar16)
+### Node pve-01 (formerly hangar16)
 
 | | |
 |---|---|
-| Matériel | Dell XPS 15 9530, i7-13700H (14c/20t), 32 Go, NVMe SK Hynix PC801 1 To, GPU nvidia |
-| Réseau | 1 seul NIC USB Realtek r8152 `4c:ea:41:6a:9a:d1`, renommé `trunk` |
-| Stockage | ZFS `raid0` mono-disque (`rpool`), lz4, ARC max 4 Gio |
-| Admin | `192.168.240.16` (VLAN mgmt), web UI `https://192.168.240.16:8006` |
+| Hardware | Dell XPS 15 9530, i7-13700H (14c/20t), 32 GB, NVMe SK Hynix PC801 1 TB, nvidia GPU |
+| Network | a single USB NIC Realtek r8152 `4c:ea:41:6a:9a:d1`, renamed `trunk` |
+| Storage | single-disk ZFS `raid0` (`rpool`), lz4, ARC max 4 GiB |
+| Admin | `192.168.240.16` (mgmt VLAN), web UI `https://192.168.240.16:8006` |
 
-Fichiers : `infra/proxmox/nodes/pve-01/` (`answer.toml.tmpl`, `first-boot.sh`, `secrets.sops.yaml`).
+Files: `infra/proxmox/nodes/pve-01/` (`answer.toml.tmpl`, `first-boot.sh`, `secrets.sops.yaml`).
 
-Réseau : **un bridge Linux par VLAN** sur `trunk`, comme sur les hôtes NixOS : `br-lan` (trafic non tagué, 254),
-`br-mgmt` (240), `br-dmz` (32), `br-infra` (244), `br-iot` (40), chacun sur une sous-interface `trunk.<id>`. Les VM
-choisissent leur réseau par le nom du bridge, sans tag VLAN. L'hôte n'a qu'une IP, sur `br-mgmt` (une IP sur dmz ou iot
-y exposerait l'UI et SSH), et IPv6 est désactivé (même les adresses de lien local, que le noyau poserait sinon sur
-chaque bridge). L'installation se fait avec une IP de bootstrap `192.168.254.16` (non taguée), puis le
-first-boot hook bascule sur mgmt (`vmbr0.240`, réseau d'amorçage) et redémarre ; le rôle Ansible `network` pose
-ensuite les bridges. Un service `pve-net-guard` vérifie au redémarrage suivant que la passerelle mgmt
-répond. Sinon il restaure la config de l'installeur et redémarre.
+Network: **one Linux bridge per VLAN** on `trunk`, like on the NixOS hosts: `br-lan` (untagged traffic, 254),
+`br-mgmt` (240), `br-dmz` (32), `br-infra` (244), `br-iot` (40), each on a `trunk.<id>` subinterface. The VMs choose
+their network by the bridge name, without a VLAN tag. The host has a single IP, on `br-mgmt` (an IP on dmz or iot would
+expose the UI and SSH there), and IPv6 is disabled (even the link-local addresses, that the kernel would otherwise put
+on each bridge). The installation uses a bootstrap IP `192.168.254.16` (untagged), then the first-boot hook switches
+to mgmt (`vmbr0.240`, bootstrap network) and reboots; the Ansible `network` role then sets the bridges. A
+`pve-net-guard` service checks at the next boot that the mgmt gateway answers. Otherwise it restores the installer
+config and reboots.
 
-Le first-boot hook s'occupe aussi des points propres au portable : il ignore la fermeture du capot, désactive le
-wifi et le bluetooth, et remplace le dépôt enterprise par `pve-no-subscription`.
+The first-boot hook also handles the laptop-specific points: it ignores the lid close, disables wifi and bluetooth,
+and replaces the enterprise repository with `pve-no-subscription`.
 
-Limites connues :
-- Disque unique : pas de redondance. D'où l'importance des sauvegardes hors de pve-01 (voir Données et
-  sauvegardes).
-- NIC USB : si l'adaptateur est débranché, tout le réseau tombe. Le renommage par MAC évite au moins de casser les bridges
-  au rebranchement.
-- GPU nvidia (RTX 4050 mobile, `10de:28a1`) : **dédié à une VM ollama** (passthrough PCI, vfio-pci). Choisi plutôt
-  qu'un LXC pour la sécurité de l'hôte : un LXC partage le noyau de Proxmox et y charge le pilote nvidia ; une VM
-  isole ollama derrière l'hyperviseur, et l'hôte n'a aucun pilote nvidia. Le GPU est seul dans son groupe IOMMU
-  (17), le passthrough est possible. Inconvénient : le GPU n'est plus partageable avec un autre invité.
-- Passerelle mgmt : `192.168.240.254` (Mikrotik). `192.168.240.1` est le DNS, il répond au ping mais ne route pas vers
-  Internet.
+Known limits:
+- Single disk: no redundancy. Hence the importance of the backups outside pve-01 (see Data and backups).
+- USB NIC: if the adapter is unplugged, the whole network goes down. When it is plugged back, a udev rule runs
+  `ifreload -a`, which re-creates the VLAN interfaces in the bridges (tested on 2026-12-26).
+- nvidia GPU (RTX 4050 mobile, `10de:28a1`): **dedicated to an ollama VM** (PCI passthrough, vfio-pci). Chosen over
+  an LXC for the security of the host: an LXC shares the Proxmox kernel and loads the nvidia driver into it; a VM
+  isolates ollama behind the hypervisor, and the host has no nvidia driver. The GPU is alone in its IOMMU group (17),
+  passthrough is possible. Drawback: the GPU can no longer be shared with another guest.
+- mgmt gateway: `192.168.240.254` (Mikrotik). `192.168.240.1` is the DNS, it answers the ping but does not route to
+  the Internet.
 
-### Configuration du nœud : Ansible + OpenTofu
+### Node configuration: Ansible + OpenTofu
 
-Proxmox est une Debian : pas de configuration déclarative à la NixOS. La configuration est répartie par niveau, et
-**un objet n'est géré que par un seul outil** :
+Proxmox is a Debian: no declarative configuration in the NixOS way. The configuration is split by level, and **an
+object is managed by a single tool only**:
 
-| Niveau | Exemples | Outil | Rythme |
+| Level | Examples | Tool | Pace |
 |---|---|---|---|
-| Amorçage | réseau minimal (IP mgmt), dépôts, garde-fou réseau | `first-boot.sh` (ISO) | une fois, à l'installation |
-| Système Debian (fichiers, paquets, noyau) | réseau (un bridge par VLAN), paquets, smartd, ARC ZFS, vfio-pci pour le GPU, utilisateur et token `tofu@pve` | **Ansible** (`infra/proxmox/ansible/`, `just pve-configure <nœud>`) | à chaque changement, idempotent |
-| Objets de l'API Proxmox | stockages, pare-feu, dépôts apt, correspondance PCI du GPU, envoi des métriques, VM, LXC | **OpenTofu**, provider `bpg/proxmox` (`infra/tofu/proxmox`) | `tofu plan` puis `apply` |
+| Bootstrap | minimal network (mgmt IP), repositories, network guard | `first-boot.sh` (ISO) | once, at installation |
+| Debian system (files, packages, kernel) | network (one bridge per VLAN), packages, smartd, ZFS ARC, vfio-pci for the GPU, user and token `tofu@pve` | **Ansible** (`infra/proxmox/ansible/`, `just pve-configure <node>`) | at each change, idempotent |
+| Proxmox API objects | storages, firewall, apt repositories, PCI mapping of the GPU, metrics export, VMs, LXCs | **OpenTofu**, provider `bpg/proxmox` (`infra/tofu/proxmox`) | `tofu plan` then `apply` |
 
-Points d'attention :
-- **Amorçage du token** : OpenTofu ne peut pas créer le token qui lui sert à se connecter. Ansible crée l'utilisateur
-  `tofu@pve`, son rôle et son token, et range le secret dans `infra/proxmox/nodes/<nœud>/secrets.sops.yaml`
-  (`tofu_api_token`). Le secret n'est affiché qu'une fois par Proxmox : s'il est perdu, supprimer le token et relancer.
-- Certaines opérations du provider exigent `root@pam` avec mot de passe (périphériques et montages d'un LXC) ; le mot
-  de passe root est déjà dans le même fichier sops. Le provider utilise aussi SSH pour envoyer des fichiers
-  (snippets cloud-init).
-- Le rôle `Tofu` ne donne pas `Permissions.Modify` ni la gestion des utilisateurs : les droits restent gérés par
-  Ansible.
-- Écartés : **proxmox-nixos** (expérimental, non officiel, pour l'hyperviseur dont tout dépend), **tout en
-  Ansible** (ni état ni plan pour les VM), **tout par réinstallation** (chaque réglage couperait toutes les VM).
+Points of attention:
+- **Token bootstrap**: OpenTofu cannot create the token it uses to connect. Ansible creates the user `tofu@pve`, its
+  role and its token, and stores the secret in `infra/proxmox/nodes/<node>/secrets.sops.yaml` (`tofu_api_token`).
+  Proxmox shows the secret only once: if it is lost, delete the token and run again.
+- Some provider operations require `root@pam` with a password (devices and mounts of an LXC); the root password is
+  already in the same sops file. The provider also uses SSH to upload files (cloud-init snippets).
+- The `Tofu` role does not grant `Permissions.Modify` nor user management: the rights stay managed by Ansible.
+- Rejected: **proxmox-nixos** (experimental, unofficial, for the hypervisor everything depends on), **everything in
+  Ansible** (neither state nor plan for the VMs), **everything by reinstallation** (each setting would stop all the
+  VMs).
 
-## Couche 1 : machines (OpenTofu)
+## Layer 1: machines (OpenTofu)
 
-OpenTofu crée les machines vides, quel que soit l'hébergeur. Il remplace le dossier `terraform/` actuel (dont le
-`terraform.tfstate` commité est à sortir du repo).
+OpenTofu creates the empty machines, whatever the hoster. It replaces the current `terraform/` folder (whose committed
+`terraform.tfstate` must be moved out of the repo).
 
 ```
 infra/tofu/
-├── proxmox/               # provider bpg/proxmox : VM k3s-priv-01 (fait), k3s-pub-01, LXC dns-01, VM gpu-01, pare-feu VM
-└── hetzner/               # provider hcloud : serveur k3s-cloud-01, pare-feu, bucket S3 (optionnel)
+├── proxmox/               # provider bpg/proxmox: VM k3s-priv-01 (done), k3s-pub-01, LXC dns-01, VM gpu-01, VM firewall
+└── hetzner/               # provider hcloud: server k3s-cloud-01, firewall, S3 bucket (optional)
 ```
 
-Chaque dossier décrit ses machines dans une table (`local.vms` pour Proxmox : id, CPU, RAM, disque, IP), une
-entrée par machine. Pas de module commun tant qu'il n'y a qu'un hébergeur. Détails :
+Each folder describes its machines in a table (`local.vms` for Proxmox: id, CPU, RAM, disk, IP), one entry per
+machine. No shared module as long as there is a single hoster. Details:
 [infra/tofu/proxmox/README.md](infra/tofu/proxmox/README.md).
 
-| | Proxmox (maison) | Hetzner (cloud) |
+| | Proxmox (home) | Hetzner (cloud) |
 |---|---|---|
-| Provider | `bpg/proxmox` (token API créé sur le nœud) | `hetznercloud/hcloud` (token API du projet) |
-| Machine | VM UEFI, disque virtio sur `local-zfs`, **une seule** NIC, sur le bridge de son VLAN (`br-<vlan>`), MAC fixe ; les autres VLAN passent par le routeur ; démarre sur une image cloud Debian (cloud-init : clé SSH, IP fixes), remplacée par clan | Serveur cloud x86, image Debian de base (remplacée par clan) |
-| Autour | LXC `dns-01`, VM `gpu-01` (ollama), pools, pare-feu des VM | Pare-feu Hetzner, réseau privé, DNS public, Object Storage / Storage Box pour les sauvegardes |
-| Sortie | IP de la machine (`just tofu proxmox output vms`) → `clan machines install` | idem |
+| Provider | `bpg/proxmox` (API token created on the node) | `hetznercloud/hcloud` (API token of the project) |
+| Machine | UEFI VM, virtio disk on `local-zfs`, **a single** NIC, on the bridge of its VLAN (`br-<vlan>`), fixed MAC; the other VLANs go through the router; boots on a Debian cloud image (cloud-init: SSH key, fixed IP), replaced by clan | x86 cloud server, base Debian image (replaced by clan) |
+| Around | LXC `dns-01`, VM `gpu-01` (ollama), pools, VM firewall | Hetzner firewall, private network, public DNS, Object Storage / Storage Box for the backups |
+| Output | IP of the machine (`just tofu proxmox output vms`) → `clan machines install` | same |
 
-Règles :
-- **État OpenTofu jamais en clair** : `terraform.tfstate` est chiffré par OpenTofu lui-même (AES-GCM, phrase de
-  passe dans `infra/tofu/<hébergeur>/secrets.sops.yaml`) et commité. Pas de backend S3 : la reconstruction ne dépend
-  que de Git et de la clé admin. Les tokens des providers sont dans des fichiers sops (même clé admin).
-- Push uniquement : `just tofu <hébergeur> plan` puis `just tofu <hébergeur> apply`. Un plan se relit avant d'être
-  appliqué.
-- OpenTofu ne fait **que** créer et supprimer des machines et des ressources d'hébergeur. Tout ce qui est dans la
-  machine relève de clan, tout ce qui est dans le cluster relève de Flux.
+Rules:
+- **OpenTofu state never in clear text**: `terraform.tfstate` is encrypted by OpenTofu itself (AES-GCM, passphrase in
+  `infra/tofu/<hoster>/secrets.sops.yaml`) and committed. No S3 backend: the rebuild only depends on Git and the admin
+  key. The provider tokens are in sops files (same admin key).
+- Push only: `just tofu <hoster> plan` then `just tofu <hoster> apply`. A plan is reviewed before being applied.
+- OpenTofu **only** creates and deletes machines and hoster resources. Everything inside the machine belongs to clan,
+  everything inside the cluster belongs to Flux.
 
-## Hébergeurs : Proxmox ou cloud
+## Hosters: Proxmox or cloud
 
-Seule la couche 1 change. NixOS, k3s et Flux sont identiques. Le cloud n'est **pas** la cible principale (les
-services publics sont sur la fibre, voir Clusters public et privé) : il sert à la **reprise après sinistre** et aux
-**sauvegardes hors site**.
+Only layer 1 changes. NixOS, k3s and Flux are identical. The cloud is **not** the main target (the public services
+are on the fiber line, see Public and private clusters): it is used for **disaster recovery** and **off-site
+backups**.
 
-| Sujet | Proxmox maison | Hetzner | Comment l'absorber |
+| Topic | Home Proxmox | Hetzner | How to absorb it |
 |---|---|---|---|
-| **Disque / boot** | VM UEFI, disque virtio | `/dev/sda`, BIOS ou UEFI selon le type de serveur | Une config disko par hébergeur, ou un layout hybride BIOS+EFI |
-| **Réseau** | VLAN, IP privée, derrière la box | IP publique exposée | Pare-feu NixOS + pare-feu Hetzner : seuls 80/443 publics ; **API 6443 et SSH via Tailscale/NetBird uniquement** |
-| **DNS** | blocky + DNS interne | DNS public | external-dns, un provider par cluster |
-| **Certificats** | cert-manager DNS-01 | identique | Aucune différence |
-| **Load balancer** | Traefik + klipper (k3s) | identique, sur l'IP publique | Load balancer Hetzner inutile en mono-nœud |
-| **Stockage** | `local-path` sur ZFS | `local-path` sur le disque local | Identique ; CSI Hetzner optionnel |
-| **Sauvegardes** | VolSync (restic) → S3 | identique | Aucune différence : même format, restaurable d'un hébergeur à l'autre |
-| **GPU** | VM `gpu-01` (ollama, passthrough) | absent | ollama reste à la maison |
-| **CPU** | x86_64 | x86 ou ARM | Rester en x86 au début (ARM : images multi-arch, builder aarch64) |
+| **Disk / boot** | UEFI VM, virtio disk | `/dev/sda`, BIOS or UEFI depending on the server type | One disko config per hoster, or a hybrid BIOS+EFI layout |
+| **Network** | VLANs, private IP, behind the ISP box | exposed public IP | NixOS firewall + Hetzner firewall: only 80/443 public; **API 6443 and SSH through Tailscale/NetBird only** |
+| **DNS** | blocky + internal DNS | public DNS | external-dns, one provider per cluster |
+| **Certificates** | cert-manager DNS-01 | identical | No difference |
+| **Load balancer** | Traefik + klipper (k3s) | identical, on the public IP | Hetzner load balancer useless with a single node |
+| **Storage** | `local-path` on ZFS | `local-path` on the local disk | Identical; Hetzner CSI optional |
+| **Backups** | VolSync (restic) → S3 | identical | No difference: same format, restorable from one hoster to the other |
+| **GPU** | VM `gpu-01` (ollama, passthrough) | none | ollama stays at home |
+| **CPU** | x86_64 | x86 or ARM | Stay on x86 at first (ARM: multi-arch images, aarch64 builder) |
 
-Principes :
-- **Pas de cluster étalé** entre la maison et le cloud (latence, réseau, etcd) : chaque cluster vit sur un seul site.
-- **Reprise après sinistre** : si pve-01 tombe, `public` et/ou `private` peuvent être remontés sur le cloud avec les
-  mêmes manifestes et les mêmes sauvegardes. Le serveur cloud peut n'exister que le temps de la reprise.
-- **Sauvegardes hors site** : le cloud (Object Storage, Storage Box) peut héberger les sauvegardes de la maison.
+Principles:
+- **No cluster spread** between home and cloud (latency, network, etcd): each cluster lives on a single site.
+- **Disaster recovery**: if pve-01 goes down, `public` and/or `private` can be brought back up on the cloud with the
+  same manifests and the same backups. The cloud server may only exist for the time of the recovery.
+- **Off-site backups**: the cloud (Object Storage, Storage Box) can host the backups of the home.
 
-## Clusters public et privé
+## Public and private clusters
 
-Deux k3s mono-nœud indépendants, chacun dans sa VM sur pve-01, sur des VLAN différents grâce aux bridges par VLAN
-de Proxmox (`br-dmz`, `br-infra`). Plus tard, le cluster public pourra passer sur une machine physique dédiée sans rien changer au-dessus de
-la couche 1.
+Two independent single-node k3s, each in its own VM on pve-01, on different VLANs thanks to the per-VLAN bridges of
+Proxmox (`br-dmz`, `br-infra`). Later, the public cluster can move to a dedicated physical machine without changing
+anything above layer 1.
 
 | | `k3s-pub-01` | `k3s-priv-01` |
 |---|---|---|
-| VLAN | 32 (dmz) | 244 (infra), joignable depuis le lan par le routeur (443) |
-| Exposition | 80/443 depuis Internet (redirection sur le routeur) | Aucune, accessible depuis le lan |
-| Contenu | Applis publiées, crowdsec, SSO si des applis publiques en ont besoin | Applis internes, monitoring, SSO interne |
-| DNS | external-dns → **DNS public** (+ DDNS si l'IP n'est pas fixe) | external-dns → DNS interne |
-| Certificats | cert-manager (DNS-01 ou HTTP-01) | cert-manager DNS-01 (wildcard) |
-| Protection | crowdsec (bouncer Traefik), limitation de débit, en-têtes de sécurité, forward-auth | Pod Security, NetworkPolicies |
-| Données | Rien de sensible | Tout le reste |
-| Clé age | La sienne : ne peut **pas** déchiffrer les secrets du privé | La sienne |
-| Taille VM | Petite (4–6 Go) | Plus grosse (12–16 Go) |
+| VLAN | 32 (dmz) | 244 (infra), reachable from the lan through the router (443) |
+| Exposure | 80/443 from the Internet (port forwarding on the router) | None, reachable from the lan |
+| Content | Published apps, crowdsec, SSO if public apps need it | Internal apps, monitoring, internal SSO |
+| DNS | external-dns → **public DNS** (+ DDNS if the IP is not fixed) | external-dns → internal DNS |
+| Certificates | cert-manager (DNS-01 or HTTP-01) | cert-manager DNS-01 (wildcard) |
+| Protection | crowdsec (Traefik bouncer), rate limiting, security headers, forward-auth | Pod Security, NetworkPolicies |
+| Data | Nothing sensitive | Everything else |
+| age key | Its own: can **not** decrypt the secrets of the private one | Its own |
+| VM size | Small (4–6 GB) | Bigger (12–16 GB) |
 
-### Flux réseau
+### Network plan
 
-| Flux | Autorisé | Pourquoi |
+- **One NIC per machine, in the VLAN of its role** (`k3s-priv-01` in INFRA 244, `k3s-pub-01` in DMZ 32). The other
+  VLANs are reached through the router (Mikrotik, `.254` in each VLAN), which filters between VLANs; each host also
+  has its own firewall. A machine with several NICs is the exception (Proxmox, which carries every VLAN for its VMs).
+- **Administration**: the admin workstation (badxps) is on the LAN with a fixed IP; the router opens the
+  administration ports of MGMT and INFRA to this IP only, and the hosts accept SSH from it only (`adminSources`).
+  Planned hardening: see « Ongoing ».
+- Today constellation and badxps still have an IP in every VLAN; the target is a single IP each (router rules
+  first).
+
+### Network flows
+
+| Flow | Allowed | Why |
 |---|---|---|
-| Internet → public 80/443 | ✓ | Seule ouverture vers l'extérieur |
-| Internet → privé, mgmt, lan | ✗ | Rien d'autre n'est exposé |
-| **public → privé / lan / mgmt** | ✗ **jamais** | Un cluster public compromis ne doit pas pouvoir rebondir |
-| privé / mgmt → public | ✓ | Administration (SSH, API 6443) et monitoring |
+| Internet → public 80/443 | ✓ | Only opening to the outside |
+| Internet → private, mgmt, lan | ✗ | Nothing else is exposed |
+| **public → private / lan / mgmt** | ✗ **never** | A compromised public cluster must not be able to bounce |
+| private / mgmt → public | ✓ | Administration (SSH, API 6443) and monitoring |
 | public → Internet | ✓ | Images, ACME, Git (Flux) |
-| privé → Garage (S3, 3900) | ✓ | Sauvegardes |
-| **public → Garage (S3, 3900)** | ✓ **seule exception** | Sauvegardes du public, avec identifiants limités à son bucket. Rien d'autre vers l'intérieur |
-| Garage → Internet | ✓ | Copie hors site (rclone) |
+| private → Garage (S3, 3900) | ✓ | Backups |
+| **public → Garage (S3, 3900)** | ✓ **only exception** | Backups of the public one, with credentials limited to its bucket. Nothing else towards the inside |
+| Garage → Internet | ✓ | Off-site copy (rclone) |
 
-Appliqué à trois niveaux : **pare-feu inter-VLAN du routeur** (la DMZ n'initie rien vers les autres VLAN),
-**pare-feu Proxmox** de la VM (déclaré dans OpenTofu), **pare-feu NixOS** de la VM.
+Enforced at three levels: **inter-VLAN firewall of the router** (the DMZ initiates nothing towards the other VLANs),
+**Proxmox firewall** of the VM (declared in OpenTofu), **NixOS firewall** of the VM.
 
-Conséquences :
-- **Monitoring en pull** : VictoriaMetrics (privé) va lire les métriques du public, jamais l'inverse.
-- **Données** : si une appli publique a besoin de données internes, c'est le privé qui les **pousse** vers le public.
-- Le repo contient les manifestes des deux clusters. Flux du public a une clé Git en lecture seule et ne peut pas
-  déchiffrer les secrets du privé.
+Consequences:
+- **Monitoring in pull mode**: VictoriaMetrics (private) reads the metrics of the public one, never the other way.
+- **Data**: if a public app needs internal data, the private one **pushes** them to the public one.
+- The repo contains the manifests of both clusters. The Flux of the public one has a read-only Git key and cannot
+  decrypt the secrets of the private one.
 
-### Côté fibre (à vérifier)
+### Fiber side (to check)
 
-- **IPv4 publique ou CGNAT** : avec du CGNAT, la redirection de ports est impossible et il faudrait un tunnel.
-- **IP fixe ou dynamique** : si dynamique, DDNS (external-dns ou service dédié).
-- **IP perso exposée** aux scans et DDoS. Alternative non retenue pour l'instant : tunnel (Cloudflare Tunnel ou petit
-  VPS en WireGuard qui relaie).
+- **Public IPv4 or CGNAT**: with CGNAT, port forwarding is impossible and a tunnel would be needed.
+- **Fixed or dynamic IP**: if dynamic, DDNS (external-dns or a dedicated service).
+- **Personal IP exposed** to scans and DDoS. Alternative not chosen for now: tunnel (Cloudflare Tunnel or a small
+  VPS relaying through WireGuard).
 
-### Dans le repo
+### In the repo
 
 ```
 machines/
-├── k3s-pub-01/            # disko VM + réseau VLAN 32 + import du module k3s
-├── k3s-priv-01/           # disko VM + réseau lan + import du module k3s
-└── k3s-cloud-01/             # (optionnel) disko Hetzner + réseau public
-modules/nixos/features/k3s/  # feature commune : version k3s, plages réseau, isolation, token ; bootstrap Flux (à venir)
+├── k3s-pub-01/            # VM disko + VLAN 32 network + k3s feature
+├── k3s-priv-01/           # VM disko + INFRA network + k3s feature
+└── k3s-cloud-01/          # (optional) Hetzner disko + public network
+modules/nixos/features/k3s/  # shared feature: k3s version, network ranges, isolation, token, Flux bootstrap
 kubernetes/
-├── infra/  apps/          # commun
+├── infra/  apps/          # shared
 └── clusters/
-    ├── public/            # crowdsec, external-dns public, applis publiées
-    └── private/           # monitoring (pull vers public), applis internes
+    ├── public/            # crowdsec, public external-dns, published apps
+    └── private/           # monitoring (pull towards public), internal apps
 ```
 
-Chaque cluster pointe Flux sur son dossier `clusters/<nom>`. Ce dossier reprend `infra/` et `apps/` et y applique des
-patches kustomize (domaines, provider DNS, applis activées ou non). En reprise sur le cloud, `k3s-cloud-01` pointe sur
-`clusters/public` ou `clusters/private`.
+Each cluster points Flux to its `clusters/<name>` folder. This folder uses `infra/` and `apps/` and applies kustomize
+patches to them (domains, DNS provider, apps enabled or not). For a recovery on the cloud, `k3s-cloud-01` points to
+`clusters/public` or `clusters/private`.
 
-### Plusieurs machines physiques plus tard
+### Several physical machines later
 
-Règle : **un cluster par site et par niveau de confiance**. Une nouvelle machine locale rejoint le cluster de son
-niveau de confiance comme **agent** (`role = "agent"`, `serverAddr`, `tokenFile`). Pour réserver une machine à un usage
-(GPU, stockage…), on utilise des **labels et taints** (`services.k3s.nodeLabel` / `nodeTaint`), pas un cluster de plus.
-Avec `local-path`, une appli reste attachée au disque de son nœud. Un cluster **lab** jetable reste possible pour tester
-les montées de version.
+Rule: **one cluster per site and per trust level**. A new local machine joins the cluster of its trust level as an
+**agent** (`role = "agent"`, `serverAddr`, `tokenFile`). To reserve a machine for a use (GPU, storage…), use **labels
+and taints** (`services.k3s.nodeLabel` / `nodeTaint`), not one more cluster. With `local-path`, an app stays tied to
+the disk of its node. A disposable **lab** cluster remains possible to test the upgrades.
 
-## Couche 2 : socle NixOS
+## Layer 2: NixOS base
 
-- **Branche stable** (`nixos-26.11`) pour toutes les machines, avec un overlay `nixpkgs-unstable` pour les quelques
-  paquets qui doivent bouger plus vite. Procédure de montée de version : [docs/NIXOS-UPGRADE.md](docs/NIXOS-UPGRADE.md).
-- `flake.lock` mis à jour environ une fois par mois, dans une PR, validée par la CI (`nix build` des machines).
-- Les inputs `nixpkgs-master` et `nixpkgs-victoriametrics` disparaissent au fur et à mesure que les applis concernées
-  passent dans k3s.
-- **clan** reste l'outil d'installation et de gestion des secrets. **comin** (pull GitOps pour NixOS) est une option
-  pour les hôtes qu'on veut voir se mettre à jour seuls (serveurs distants).
+- **Stable branch** (`nixos-26.11`) for every machine, with a `nixpkgs-unstable` overlay for the few packages that
+  must move faster. Upgrade procedure: [docs/NIXOS-UPGRADE.md](docs/NIXOS-UPGRADE.md).
+- `flake.lock` updated about once a month, in a PR, validated by the CI (`nix build` of the machines).
+- The `nixpkgs-master` and `nixpkgs-victoriametrics` inputs disappear as the apps concerned move into k3s.
+- **clan** stays the tool for installation and secret management. **comin** (GitOps pull for NixOS) is an option for
+  the hosts that should update themselves (remote servers).
 
-### Machines NixOS et leur rôle
+### NixOS machines and their role
 
-| Machine | Rôle |
+| Machine | Role |
 |---|---|
-| VM `k3s-pub-01`, VM `k3s-priv-01` (sur pve-01), `k3s-cloud-01` (optionnel) | Nœud k3s unique de chaque cluster : OS, réseau, pare-feu, version de k3s, bootstrap de Flux |
-| `s3-01` (HP MicroServer N40L, bare metal) | Garage (sauvegardes + buckets de test plafonnés) + `rclone sync` hors site. Aucune charge applicative (voir Données et sauvegardes). Candidat pour blocky et une sonde gatus de pve-01 |
-| LXC/VM DNS | blocky, hors du cluster pour que la résolution survive à une panne de k3s (ou sur s3-01, à décider) |
-| VM `gpu-01` | GPU nvidia dédié (passthrough), ollama (open-webui peut aller dans k3s) |
-| Serveurs distants | NixOS + clan (+ comin), applis en podman rootless (`mkRootlessPodmanService`, AGENTS.md) |
-| Postes | NixOS + home-manager, inchangé |
+| VM `k3s-pub-01`, VM `k3s-priv-01` (on pve-01), `k3s-cloud-01` (optional) | Single k3s node of each cluster: OS, network, firewall, k3s version, Flux bootstrap |
+| `s3-01` (HP MicroServer N40L, bare metal) | Garage (backups + capped test buckets) + off-site `rclone sync`. No application workload (see Data and backups). Candidate for blocky and a gatus probe of pve-01 |
+| DNS LXC/VM | blocky, outside the cluster so that name resolution survives a k3s outage (or on s3-01, to decide) |
+| VM `gpu-01` | Dedicated nvidia GPU (passthrough), ollama (open-webui can go into k3s) |
+| Remote servers | NixOS + clan (+ comin), apps in rootless podman (`mkRootlessPodmanService`, AGENTS.md) |
+| Workstations | NixOS + home-manager, unchanged |
 
-### comin et clan vars : comment l'hôte obtient ses secrets
+### comin and clan vars: how the host gets its secrets
 
-Le repo utilise le **backend sops** de clan :
-- Les secrets sont dans `vars/per-machine/<m>/<generator>/<file>/secret`, chiffrés pour la clé age publique de la
+The repo uses the **sops backend** of clan:
+- The secrets are in `vars/per-machine/<m>/<generator>/<file>/secret`, encrypted for the public age key of the
   machine (`sops/machines/<m>/key.json`).
-- La clé age **privée** est déposée par `clan machines install` (`/var/lib/sops-nix/key.txt`). Elle ne repasse plus
-  jamais par le réseau.
-- À l'activation, sops-nix déchiffre localement.
+- The **private** age key is put on the machine by `clan machines install` (`/var/lib/sops-nix/key.txt`). It never
+  goes over the network again.
+- At activation, sops-nix decrypts locally.
 
-Comin n'a donc **rien de particulier à récupérer** : il clone le repo, les secrets chiffrés sont dedans, et la machine
-les déchiffre seule. Trois conditions :
-1. **Les generators ne s'exécutent pas sur l'hôte.** Ils tournent sur le poste admin (`just nixos-install` /
-   `just nixos-update` génèrent les vars manquantes avant de déployer), et le résultat
-   chiffré est commité *avant* le push. Garde-fou : `clan vars check <m>` en CI ou en pre-commit.
-2. **Vars partagés** (`vars/shared/...`) : chaque machine consommatrice doit figurer dans
-   `vars/shared/<gen>/<file>/machines/`. `clan vars generate <m>` s'en charge.
-3. **Rester sur le backend sops.** Le backend `password-store` exige un `clan vars upload` en push.
+Comin therefore has **nothing special to fetch**: it clones the repo, the encrypted secrets are in it, and the machine
+decrypts them by itself. Three conditions:
+1. **The generators do not run on the host.** They run on the admin workstation (`just nixos-install` /
+   `just nixos-update` generate the missing vars before deploying), and the encrypted result is committed *before*
+   the push. Safeguard: `clan vars check <m>` in CI or as a pre-commit hook.
+2. **Shared vars** (`vars/shared/...`): each consuming machine must be listed in
+   `vars/shared/<gen>/<file>/machines/`. `clan vars generate <m>` takes care of it.
+3. **Stay on the sops backend.** The `password-store` backend requires a `clan vars upload` in push mode.
 
-Repo privé : comin (et Flux) ont besoin d'une deploy key en lecture seule, déclarée comme clan var.
+Private repo: comin (and Flux) need a read-only deploy key, declared as a clan var.
 
-Proxmox n'étant pas NixOS, il n'a pas de clan vars. Ses secrets sont en **sops + age**, un fichier par nœud
-(`infra/proxmox/nodes/<nœud>/secrets.sops.yaml`), avec la même clé admin que clan (règle dans `.sops.yaml`).
+Proxmox is not NixOS, so it has no clan vars. Its secrets are in **sops + age**, one file per node
+(`infra/proxmox/nodes/<node>/secrets.sops.yaml`), with the same admin key as clan (rule in `.sops.yaml`).
 
-## Couche 3 : k3s + Flux + Helm
+## Layer 3: k3s + Flux + Helm
 
-### k3s installé par NixOS
+### k3s installed by NixOS
 
-Le module `services.k3s` de nixos-26.11 fournit tout ce qu'il faut (vérifié dans les sources) :
-`package` (`k3s_1_34` à `k3s_1_37`, défaut `k3s_1_36`), `tokenFile`, `disable`, `extraFlags`, `nodeIP`,
-`manifests` (YAML appliqués automatiquement), `autoDeployCharts` (charts Helm déclarés en Nix), `images`
-(images préchargées), `gracefulNodeShutdown`.
+The `services.k3s` module of nixos-26.11 provides everything needed (checked in the sources): `package` (`k3s_1_34`
+to `k3s_1_37`, default `k3s_1_36`), `tokenFile`, `disable`, `extraFlags`, `nodeIP`, `manifests` (YAML applied
+automatically), `autoDeployCharts` (Helm charts declared in Nix), `images` (preloaded images),
+`gracefulNodeShutdown`.
 
-Mis en œuvre par la feature [k3s](docs/features/k3s.md) (`modules/nixos/features/k3s/`) :
+Implemented by the [k3s](docs/features/k3s.md) feature (`modules/nixos/features/k3s/`):
 
 ```nix
 # machines/k3s-priv-01/configuration.nix
 homelab.features.k3s = {
-  enable = true;                          # services.k3s, k3s_1_36 épinglé, token en clan vars
-  clusterCidr = "10.42.0.0/16";           # plages propres à chaque cluster
+  enable = true;                          # services.k3s, pinned k3s_1_36, token in clan vars
+  clusterCidr = "10.42.0.0/16";           # ranges specific to each cluster
   serviceCidr = "10.43.0.0/16";
-  apiAllowedSources = adminSources;       # 6443 : poste d'admin seulement
+  apiAllowedSources = adminSources;       # 6443: admin workstation only
   ingressAllowedSources = [ "192.168.254.0/24" "192.168.244.0/24" ];
-  flux = {                                # bootstrap : seul Flux est installé par Nix
-    enable = true;                        # manifestes de `flux install --export` (fluxcd de nixpkgs)
+  flux = {                                # bootstrap: only Flux is installed by Nix
+    enable = true;                        # manifests of `flux install --export` (fluxcd from nixpkgs)
     url = "https://github.com/badele/nix-homelab";
     path = "./kubernetes/clusters/private";
   };
 };
 ```
 
-Mono-nœud, donc on simplifie :
-- base de données de k3s : **SQLite** (pas etcd) ;
-- stockage : **`local-path`** (fourni par k3s) sur le disque de la VM, sous-volume btrfs `@k3s-storage`, pas de Longhorn ;
-- load balancer et ingress : **klipper + Traefik** fournis par k3s.
+Single node, so things are simplified:
+- k3s database: **SQLite** (not etcd);
+- storage: **`local-path`** (provided by k3s) on the VM disk, btrfs subvolume `@k3s-storage`, no Longhorn;
+- load balancer and ingress: **klipper + Traefik** provided by k3s.
 
-Règles :
-1. **Aucun secret dans `manifests` ou `values`** : ils finissent dans le `/nix/store`, lisible par tous. La clé age
-   de Flux est créée dans le cluster par un service systemd lancé après k3s
-   (`kubectl create secret generic sops-age --from-file=…` depuis le fichier clan vars).
-2. **Nix ne démarre que Flux.** cert-manager, les applis, etc. sont gérés par Flux. Sinon Nix et Flux se disputent les
-   mêmes ressources et on retrouve le couplage avec `flake.lock`.
-3. **Mise à jour de k3s** : changer `package` dans le repo, une version mineure à la fois (1.36 → 1.37), puis déployer.
-4. **Pare-feu NixOS** : ouvrir 6443 (API, depuis mgmt seulement) et 80/443 (ingress).
+Rules:
+1. **No secret in `manifests` or `values`**: they end up in the `/nix/store`, readable by everyone. The age key of
+   Flux is created in the cluster by a systemd service started after k3s
+   (`kubectl create secret generic sops-age --from-file=…` from the clan vars file).
+2. **Nix only starts Flux.** cert-manager, the apps, etc. are managed by Flux. Otherwise Nix and Flux fight over the
+   same resources and the coupling with `flake.lock` comes back.
+3. **k3s upgrade**: change `package` in the repo, one minor version at a time (1.36 → 1.37), then deploy.
+4. **Firewall**: 6443 (API) from the admin workstation only, 80/443 (ingress) from the allowed networks only; pods
+   reach only 6443 and 10250 on the node (details: [docs/features/k3s.md](docs/features/k3s.md), « Network
+   isolation »).
 
-### Utiliser un cluster
+### Using a cluster
 
-kubectl et k9s depuis le poste d'admin, en lecture et dépannage ; les
-changements passent par Git (Flux). Kubeconfig par cluster dans
-`~/.kube/<nœud>.yml` (`just k3s-kubeconfig <nœud>`). Procédure :
+kubectl and k9s from the admin workstation, for reading and troubleshooting; the changes go through Git (Flux). One
+kubeconfig per cluster in `~/.kube/<node>.yml` (`just k3s-kubeconfig <node>`). Procedure:
 [docs/K3S-ACCESS.md](docs/K3S-ACCESS.md).
 
-### Ce que Flux gère
+### What Flux manages
 
-Arborescence proposée :
+Proposed tree:
 
 ```
 kubernetes/
-├── flux/            # GitRepository, Kustomizations (ordre : infra puis apps)
-├── infra/           # base commune
-│   ├── cert-manager/        # certificat wildcard *.ma-cabane.net (DNS-01)
-│   ├── external-dns/        # enregistrements DNS depuis les Ingress
-│   ├── cloudnative-pg/      # opérateur Postgres
-│   ├── volsync/             # sauvegarde des PVC (restic → S3)
+├── flux/            # GitRepository, Kustomizations (order: infra then apps)
+├── infra/           # shared base
+│   ├── cert-manager/        # wildcard certificate *.ma-cabane.net (DNS-01)
+│   ├── external-dns/        # DNS records from the Ingresses
+│   ├── cloudnative-pg/      # Postgres operator
+│   ├── volsync/             # PVC backups (restic → S3)
 │   └── monitoring/          # VictoriaMetrics, Grafana, gatus
 └── apps/
-    ├── it-tools/            # HelmRelease (bjw-s app-template) ou chart officiel
+    ├── it-tools/            # HelmRelease (bjw-s app-template) or official chart
     └── …
 ```
 
-La **base commune** est fournie par l'écosystème : ingress (Traefik), certificats (cert-manager), DNS
-(external-dns), isolation réseau (NetworkPolicies, supportées par k3s). Une appli déclare son domaine dans son
-`Ingress`, le reste suit.
+The **shared base** is provided by the ecosystem: ingress (Traefik), certificates (cert-manager), DNS (external-dns),
+network isolation (NetworkPolicies, supported by k3s). An app declares its domain in its `Ingress`, the rest follows.
 
-Charts : on prend les charts **officiels** quand ils existent (cert-manager, CloudNativePG, VictoriaMetrics, Grafana,
-authentik…). Pour les applis sans chart officiel ou avec un chart abandonné, on utilise le chart générique
-**bjw-s `app-template`**.
+Charts: the **official** charts are used when they exist (cert-manager, CloudNativePG, VictoriaMetrics, Grafana,
+authentik…). For the apps without an official chart or with an abandoned one, the generic **bjw-s `app-template`**
+chart is used.
 
-### Chaîne de mise à jour d'une appli
+### Update chain of an app
 
-| Étape | Ce qui se passe |
+| Step | What happens |
 |---|---|
-| 1. Renovate | Détecte une nouvelle version (chart ou image) et ouvre **une PR par appli**. `flake.lock` n'est pas touché. |
-| 2. CI sur la PR | `helm template` / `kustomize build` + `kubeconform` (validation des manifestes), `flux diff` si possible. |
-| 3. Merge | Automatique pour les patchs, revue manuelle pour les mineures et majeures (lire les notes de version du chart). |
-| 4. Flux | Réconcilie le cluster avec `main`. Seule l'appli concernée est redéployée. |
-| 5. Contrôle | Readiness probes, sonde gatus. En cas de problème : `git revert`, Flux revient à la version précédente. |
+| 1. Renovate | Detects a new version (chart or image) and opens **one PR per app**. `flake.lock` is not touched. |
+| 2. CI on the PR | `helm template` / `kustomize build` + `kubeconform` (manifest validation), `flux diff` if possible. |
+| 3. Merge | Automatic for patches, manual review for minors and majors (read the release notes of the chart). |
+| 4. Flux | Reconciles the cluster with `main`. Only the app concerned is redeployed. |
+| 5. Check | Readiness probes, gatus probe. If there is a problem: `git revert`, Flux goes back to the previous version. |
 
-Limite assumée : contrairement à Nix, beaucoup d'erreurs n'apparaissent qu'à l'exécution. La CI (`kubeconform`) et les
-probes compensent une partie.
+Assumed limit: unlike Nix, many errors only show up at runtime. The CI (`kubeconform`) and the probes compensate part
+of it.
 
-### Ce qui reste hors du cluster
+### What stays outside the cluster
 
-- **DNS (blocky)** : si k3s tombe, la résolution de noms doit continuer.
-- **ollama** : dans une VM avec le GPU dédié (passthrough). Le plugin GPU nvidia de k8s pourra venir plus tard.
-- **Serveurs distants** : NixOS + podman rootless + comin, avec images épinglées `tag@digest` et Renovate
-  (regex sur `appImage`).
+- **DNS (blocky)**: if k3s goes down, name resolution must keep working.
+- **ollama**: in a VM with the dedicated GPU (passthrough). The nvidia GPU plugin of k8s may come later.
+- **Remote servers**: NixOS + rootless podman + comin, with images pinned as `tag@digest` and Renovate (regex on
+  `appImage`).
 
-### Découpage en instances : quand séparer
+### Splitting into instances: when to separate
 
-Compromis entre la RAM de pve-01 et l'isolation : **une instance par domaine (exposition, criticité,
-matériel), plusieurs services par instance.** Ni une machine unique (une mise à jour, une panne et une faille
-communes à tous les services, retour en arrière global), ni une VM par service (~0,5 Go et une machine clan de plus
-à chaque fois). La densité vient de **k3s** : les applis d'un cluster partagent un noyau, mais se mettent à jour et
-reviennent en arrière une par une (Flux/Helm), avec leurs propres limites de RAM et de CPU.
+Trade-off between the RAM of pve-01 and isolation: **one instance per domain (exposure, criticality, hardware),
+several services per instance.** Neither a single machine (one update, one outage and one flaw shared by every
+service, global rollback), nor one VM per service (~0.5 GB and one more clan machine each time). The density comes
+from **k3s**: the apps of a cluster share a kernel, but are updated and rolled back one by one (Flux/Helm), with their
+own RAM and CPU limits.
 
-On ne sépare que pour une vraie raison :
+Separate only for a real reason:
 
-| Raison de séparer | Exemple |
+| Reason to separate | Example |
 |---|---|
-| Exposition différente (VLAN, Internet) | `k3s-pub-01` (dmz) / `k3s-priv-01` |
-| Doit survivre à la panne des autres | DNS, surveillance minimale (hors k3s) |
-| Matériel particulier | ollama (GPU) |
-| Besoins en ressources très différents ou imprévisibles | ollama (RAM, GPU) |
-| Cycle de vie différent | appli mise à jour chaque semaine, à côté du socle qui bouge tous les mois |
+| Different exposure (VLAN, Internet) | `k3s-pub-01` (dmz) / `k3s-priv-01` |
+| Must survive the outage of the others | DNS, minimal monitoring (outside k3s) |
+| Special hardware | ollama (GPU) |
+| Very different or unpredictable resource needs | ollama (RAM, GPU) |
+| Different life cycle | app updated every week, next to the base that moves every month |
 
-Sans aucune de ces raisons, l'appli va dans le cluster k3s de son exposition. Pas de nouvelle VM NixOS qui
-regrouperait des applis `modules/nixos/features/*` hors k3s : ce serait le couplage de la machine unique.
+Without any of these reasons, the app goes into the k3s cluster of its exposure. No new NixOS VM grouping
+`modules/nixos/features/*` apps outside k3s: that would be the coupling of the single machine.
 
-Instances prévues sur pve-01 (32 Go) :
+Planned instances on pve-01 (32 GB):
 
-| Instance | Type | Contenu | RAM (indicatif) |
+| Instance | Type | Content | RAM (indicative) |
 |---|---|---|---|
-| Hôte Proxmox + ARC ZFS | — | — | ~6 Go |
-| `k3s-priv-01` | VM NixOS (VLAN 244, INFRA) | toutes les applis internes | 8 à 10 Go |
-| `k3s-pub-01` | VM NixOS (VLAN 32) | applis publiées | 3 à 4 Go |
-| `gpu-01` | VM NixOS + GPU (passthrough) | ollama seul | 6 à 8 Go (la RTX 4050 a 6 Go de VRAM) |
-| `dns-01` | LXC NixOS (ou petite VM) | blocky (DNS), éventuellement une sonde gatus | 0,5 à 1 Go |
+| Proxmox host + ZFS ARC | — | — | ~6 GB |
+| `k3s-priv-01` | NixOS VM (VLAN 244, INFRA) | every internal app | 8 to 10 GB |
+| `k3s-pub-01` | NixOS VM (VLAN 32) | published apps | 3 to 4 GB |
+| `gpu-01` | NixOS VM + GPU (passthrough) | ollama alone | 6 to 8 GB (the RTX 4050 has 6 GB of VRAM) |
+| `dns-01` | NixOS LXC (or small VM) | blocky (DNS), possibly a gatus probe | 0.5 to 1 GB |
 
-Total : 24 à 29 Go. Serré mais tenable : KSM (actif par défaut sur Proxmox) fusionne les pages identiques des VM
-NixOS, et le ballooning permet d'ajuster. LXC pour `dns-01` (service de confiance, non exposé, économise un noyau) ;
-VM pour ce qui est exposé ou utilise le GPU (sécurité de l'hôte).
+Total: 24 to 29 GB. Tight but workable: KSM (enabled by default on Proxmox) merges the identical pages of the NixOS
+VMs, and ballooning allows adjustments. LXC for `dns-01` (trusted service, not exposed, saves a kernel); VM for what is
+exposed or uses the GPU (security of the host).
 
-## Données et sauvegardes
+## Data and backups
 
-Procédures détaillées (organisation des dépôts, restauration, déplacement d'une appli entre nœuds ou clusters,
-Postgres, reconstruction) : [docs/K3S-BACKUP.md](docs/K3S-BACKUP.md).
-
-Principe : **pas de sauvegarde au niveau de l'hyperviseur** (vzdump / Proxmox Backup Server). Elles enfermeraient
-les données dans Proxmox. Les sauvegardes se font **au niveau des applis, vers S3**, pour pouvoir restaurer sur
-n'importe quel k3s : Proxmox, Hetzner ou autre. Les VM k3s sont **jetables** : OpenTofu puis clan les recréent, Git
-recrée les applis, S3 recrée les données.
-
-### Stockage vivant : local à chaque cluster
-
-- **`local-path`** (fourni par k3s) : chaque PVC est un dossier sur le disque de la VM. Simple, portable, aucun
-  composant à ajouter.
-- **Pas de stockage partagé entre les clusters** : un iSCSI depuis l'hôte Proxmox obligerait le cluster public (DMZ) à
-  se connecter vers l'intérieur, et lierait à nouveau les données à Proxmox. Les volumes Hetzner ne sont accessibles
-  que depuis Hetzner. Entre la maison et le cloud, la latence l'interdit de toute façon.
-- La **portabilité** vient des sauvegardes, pas d'un stockage commun.
-
-Limite de `local-path` : pas de **snapshots**. VolSync copie le volume pendant que l'appli tourne (`copyMethod:
-Direct`), donc la cohérence n'est pas garantie pour SQLite ou les bases embarquées. En attendant :
-- Postgres passe par CloudNativePG (sauvegarde cohérente par construction) ;
-- pour les applis avec SQLite, planifier la sauvegarde à une heure creuse, ou arrêter l'appli le temps de la copie.
-
-Évolution prévue avant de migrer des applis avec état importantes : **OpenEBS ZFS LocalPV** (ZFS dans la VM, sur un
-2e disque). On obtient des snapshots CSI, donc des sauvegardes cohérentes, et ça reste portable (fonctionne aussi
-sur Hetzner).
-
-### Sauvegardes : restic, puis rclone
-
-```
-k3s-priv-01 ──VolSync (restic)──► Garage (S3 local) ──rclone sync──► S3 hors site
-k3s-pub-01  ──VolSync (restic)──►       │                                  │
-Postgres    ──CloudNativePG─────►       │                                  │
-                   restauration rapide ◄┘          reprise après sinistre ◄┘
-```
-
-| Rôle | Outil | Pourquoi |
-|---|---|---|
-| Sauvegarder les volumes | **VolSync, mover restic** | Snapshots (historique), déduplication, chiffrement, rétention (`keep-daily`, `keep-weekly`…), vérification d'intégrité |
-| Sauvegarder Postgres | **CloudNativePG** (Barman Cloud) | Sauvegarde continue (WAL), restauration à un instant précis |
-| S3 local | **Garage** (`services.garage` NixOS) sur **s3-01**, machine séparée de pve-01 | Restaurations rapides au quotidien |
-| Copie hors site | **rclone sync** (timer systemd sur la machine Garage) vers un S3 distant (Hetzner Object Storage, Backblaze B2…) | Survit à la perte de la maison, source d'une reprise sur le cloud |
-
-Pourquoi **restic et pas rclone** pour la sauvegarde : rclone **copie l'état actuel**. Si une appli corrompt ses
-données, ou si un rançongiciel les chiffre, la synchronisation suivante écrase la copie saine. restic garde
-l'historique. rclone sert à ce qu'il fait bien : répliquer les dépôts restic (fichiers immuables) hors site. Si un
-backend n'est pas géré nativement par restic, on peut utiliser restic avec rclone comme transport
-(`restic -r rclone:<remote>:<chemin>`).
-
-Pas de Velero : avec GitOps, les manifestes sont déjà dans Git. Seules les données sont à sauvegarder.
-
-### Restauration automatique sur un cluster neuf
-
-VolSync fournit des **volume populators** : un PVC déclaré avec
-`dataSourceRef: { kind: ReplicationDestination, … }` se remplit depuis la dernière sauvegarde restic **avant** que
-l'appli démarre. Sur un cluster reconstruit, Flux recrée les PVC, qui se restaurent seuls.
-
-À valider au pilote : le populator s'appuie en principe sur des snapshots, que `local-path` ne fournit pas. Avec
-`local-path`, on restaure directement dans le PVC (`copyMethod: Direct`, `destinationPVC`), Flux appliquant les
-données avant l'appli (`dependsOn`). Le populator devient la méthode cible avec ZFS LocalPV.
-
-Une condition pour que la restauration fonctionne : **aucun secret dont dépendent des données n'est généré dans le
-cluster** (mot de passe de base, clé de chiffrement d'appli). Ils sont tous dans Git (sops). Détails dans
+Detailed procedures (repository layout, restore, moving an app between nodes or clusters, Postgres, rebuild):
 [docs/K3S-BACKUP.md](docs/K3S-BACKUP.md).
 
-### Sécurité des sauvegardes
+Principle: **no backup at the hypervisor level** (vzdump / Proxmox Backup Server). They would lock the data into
+Proxmox. The backups are done **at the app level, to S3**, so that they can be restored on any k3s: Proxmox, Hetzner
+or other. The k3s VMs are **disposable**: OpenTofu then clan recreate them, Git recreates the apps, S3 recreates the
+data.
 
-- **Un bucket, des identifiants et un mot de passe restic par cluster**, dans les secrets sops du cluster. Le public ne
-  peut ni lire ni écrire les sauvegardes du privé.
-- Les clusters n'ont **pas** les identifiants du S3 hors site. Seule la machine Garage les a (clan vars). Un cluster
-  compromis ne peut pas toucher à la copie hors site.
-- Si possible : **verrouillage de rétention** (object lock) sur le S3 hors site.
-- Le cluster public (DMZ) a besoin d'une **exception réseau précise** pour joindre Garage : DMZ → Garage, port S3
-  uniquement. Sinon, le public sauvegarde directement vers le S3 hors site, avec son propre bucket.
+### Live storage: local to each cluster
 
-### Tester
+- **`local-path`** (provided by k3s): each PVC is a folder on the VM disk. Simple, portable, no component to add.
+- **No storage shared between the clusters**: an iSCSI from the Proxmox host would force the public cluster (DMZ) to
+  connect towards the inside, and would tie the data to Proxmox again. Hetzner volumes are only reachable from
+  Hetzner. Between home and cloud, the latency forbids it anyway.
+- **Portability** comes from the backups, not from a shared storage.
 
-Une sauvegarde jamais restaurée ne compte pas : un test de reconstruction complète (VM QEMU ou Proxmox de test) est
-à faire une à deux fois par an, y compris une restauration depuis le S3 **hors site**.
+Limit of `local-path`: no **snapshots**. VolSync copies the volume while the app runs (`copyMethod: Direct`), so
+consistency is not guaranteed for SQLite or embedded databases. Meanwhile:
+- Postgres goes through CloudNativePG (consistent backup by design);
+- for the apps with SQLite, schedule the backup off-peak, or stop the app during the copy.
 
-### Machine de stockage S3 : s3-01
+Planned evolution before migrating important stateful apps: **OpenEBS ZFS LocalPV** (ZFS inside the VM, on a 2nd
+disk). It gives CSI snapshots, hence consistent backups, and stays portable (also works on Hetzner).
+
+### Backups: restic, then rclone
+
+```
+k3s-priv-01 ──VolSync (restic)──► Garage (local S3) ──rclone sync──► off-site S3
+k3s-pub-01  ──VolSync (restic)──►       │                                  │
+Postgres    ──CloudNativePG─────►       │                                  │
+                      fast restore ◄────┘           disaster recovery ◄────┘
+```
+
+| Role | Tool | Why |
+|---|---|---|
+| Back up the volumes | **VolSync, restic mover** | Snapshots (history), deduplication, encryption, retention (`keep-daily`, `keep-weekly`…), integrity check |
+| Back up Postgres | **CloudNativePG** (Barman Cloud) | Continuous backup (WAL), point-in-time restore |
+| Local S3 | **Garage** (NixOS `services.garage`) on **s3-01**, a machine separate from pve-01 | Fast day-to-day restores |
+| Off-site copy | **rclone sync** (systemd timer on the Garage machine) to a remote S3 (Hetzner Object Storage, Backblaze B2…) | Survives the loss of the home, source of a recovery on the cloud |
+
+Why **restic and not rclone** for the backup: rclone **copies the current state**. If an app corrupts its data, or if
+a ransomware encrypts them, the next sync overwrites the healthy copy. restic keeps the history. rclone is used for
+what it does well: replicating the restic repositories (immutable files) off-site. If a backend is not supported
+natively by restic, restic can use rclone as a transport (`restic -r rclone:<remote>:<path>`).
+
+No Velero: with GitOps, the manifests are already in Git. Only the data need to be backed up.
+
+### Automatic restore on a new cluster
+
+VolSync provides **volume populators**: a PVC declared with `dataSourceRef: { kind: ReplicationDestination, … }` is
+filled from the last restic backup **before** the app starts. On a rebuilt cluster, Flux recreates the PVCs, which
+restore themselves.
+
+To validate during the pilot: the populator normally relies on snapshots, which `local-path` does not provide. With
+`local-path`, the restore goes directly into the PVC (`copyMethod: Direct`, `destinationPVC`), Flux applying the data
+before the app (`dependsOn`). The populator becomes the target method with ZFS LocalPV.
+
+One condition for the restore to work: **no secret that data depends on is generated in the cluster** (database
+password, app encryption key). They are all in Git (sops). Details in [docs/K3S-BACKUP.md](docs/K3S-BACKUP.md).
+
+### Backup security
+
+- **One bucket, one set of credentials and one restic password per cluster**, in the sops secrets of the cluster. The
+  public one can neither read nor write the backups of the private one.
+- The clusters do **not** have the credentials of the off-site S3. Only the Garage machine has them (clan vars). A
+  compromised cluster cannot touch the off-site copy.
+- If possible: **retention lock** (object lock) on the off-site S3.
+- The public cluster (DMZ) needs a **precise network exception** to reach Garage: DMZ → Garage, S3 port only.
+  Otherwise, the public one backs up directly to the off-site S3, with its own bucket.
+
+### Testing
+
+A backup that was never restored does not count: a full rebuild test (QEMU VM or test Proxmox) is to be done once or
+twice a year, including a restore from the **off-site** S3.
+
+### S3 storage machine: s3-01
 
 | | |
 |---|---|
-| Matériel | HP ProLiant MicroServer **N40L (Gen7)** : AMD Turion II Neo (2 cœurs, 1,5 GHz), 8 Go DDR3, BIOS legacy uniquement, 4 baies 3,5" |
-| OS | NixOS installé directement (`clan machines install`), sans Proxmox. Root sur ZFS (`templates/disko/zfs-root-mirrored-esp`), GRUB sur chaque disque |
-| Réseau | Trunk + bridges lan/mgmt/infra, IP `192.168.<vlan>.32` (`machines/s3-01/networking.nix`) |
-| Services | Garage 2.x (mono-nœud, `replication_factor = 1`, [docs/features/garage.md](docs/features/garage.md)) derrière Caddy ; à venir : timer `rclone sync` hors site, snapshots ZFS |
-| Disques | 2 × 2 To en **miroir** ZFS (ST2000DM001 et ST2000DM008, ce dernier en SMR : reconstruction lente), ARC limité à 3 Gio |
+| Hardware | HP ProLiant MicroServer **N40L (Gen7)**: AMD Turion II Neo (2 cores, 1.5 GHz), 8 GB DDR3, legacy BIOS only, 4 × 3.5" bays |
+| OS | NixOS installed directly (`clan machines install`), without Proxmox. Root on ZFS (`templates/disko/zfs-root-mirrored-esp`), GRUB on each disk |
+| Network | Trunk + lan/mgmt/infra bridges, IP `192.168.<vlan>.32` (`machines/s3-01/networking.nix`) |
+| Services | Garage 2.x (single node, `replication_factor = 1`, [docs/features/garage.md](docs/features/garage.md)) behind Caddy; to come: off-site `rclone sync` timer, ZFS snapshots |
+| Disks | 2 × 2 TB in a ZFS **mirror** (ST2000DM001 and ST2000DM008, the latter SMR: slow resilver), ARC limited to 3 GiB |
 
-Le CPU est lent : la compression Garage est désactivée (les dépôts restic sont déjà compressés) et les déploiements
-se construisent de préférence sur une autre machine (`--build-host`).
+The CPU is slow: Garage compression is disabled (the restic repositories are already compressed) and the deployments
+are preferably built on another machine (`--build-host`).
 
-Disposition ZFS selon les disques (Garage mono-nœud ne fait pas de redondance : c'est ZFS qui protège d'une panne de
-disque) :
+ZFS layout depending on the disks (single-node Garage does no redundancy: ZFS protects against a disk failure):
 
-| Disques | Disposition | Capacité utile | Tolère |
+| Disks | Layout | Usable capacity | Tolerates |
 |---|---|---|---|
-| 2 identiques | **miroir** | 1 disque | 1 panne |
-| 4 identiques | **RAIDZ2** (recommandé pour des sauvegardes) | 2 disques | **n'importe quelles** 2 pannes |
-| 4 identiques | 2 miroirs (« RAID10 ») | 2 disques | 1 panne par miroir. Plus rapide, s'agrandit par paire |
-| 4 de tailles différentes | miroirs par paires de même taille | somme des plus petits de chaque paire | 1 panne par miroir |
+| 2 identical | **mirror** | 1 disk | 1 failure |
+| 4 identical | **RAIDZ2** (recommended for backups) | 2 disks | **any** 2 failures |
+| 4 identical | 2 mirrors (« RAID10 ») | 2 disks | 1 failure per mirror. Faster, grows by pairs |
+| 4 of different sizes | mirrors by pairs of the same size | sum of the smallest of each pair | 1 failure per mirror |
 
-RAIDZ1 est écarté : avec des disques de grande capacité, une deuxième panne pendant la reconstruction fait tout
-perdre. Avant de faire confiance à des disques anciens : `smartctl -a` et un test long (`smartctl -t long`).
+RAIDZ1 is rejected: with large disks, a second failure during the resilver loses everything. Before trusting old
+disks: `smartctl -a` and a long test (`smartctl -t long`).
 
-Rappel : le RAID protège d'une panne de disque, pas d'une erreur ou d'un sinistre. La vraie deuxième copie est le S3
-hors site.
+Reminder: RAID protects against a disk failure, not against a mistake or a disaster. The real second copy is the
+off-site S3.
 
-Règle : **la machine de sauvegarde ne fait tourner aucune charge applicative.** Pas de k3s dessus : Garage dans k3s
-créerait une dépendance circulaire (plus de sauvegardes quand le cluster est cassé), et un nœud k3s y exposerait toutes
-les sauvegardes à une appli compromise. Seuls des services NixOS natifs, légers et sans données critiques (DNS,
-sonde de surveillance de pve-01) peuvent l'accompagner.
+Rule: **the backup machine runs no application workload.** No k3s on it: Garage in k3s would create a circular
+dependency (no backups anymore when the cluster is broken), and a k3s node would expose all the backups to a
+compromised app. Only native NixOS services, light and without critical data (DNS, monitoring probe of pve-01), may
+run next to it.
 
-**Buckets de test** : `s3-01` sert aussi de S3 pour tester des projets, sans mettre les sauvegardes en danger :
+**Test buckets**: `s3-01` is also used as an S3 to test projects, without putting the backups at risk:
 
-| Garde-fou | Comment |
+| Safeguard | How |
 |---|---|
-| Quota par bucket de test | taille maximale (ex. 50 Go), total des quotas de test plafonné (ex. 400 Go) pour garder la place des sauvegardes |
-| Une clé par projet | une clé de test n'a de droits que sur ses buckets, jamais sur `backup-*` |
-| Préfixes | `backup-*` pour les sauvegardes ; `test-<projet>` pour le reste (vidable sans crainte) |
-| Pas de copie hors site | `rclone sync` ne copie que `backup-*` |
-| Alerte de remplissage | au-delà de 80 % d'occupation, une fois les métriques Garage dans VictoriaMetrics |
+| Quota per test bucket | maximum size (e.g. 50 GB), total of the test quotas capped (e.g. 400 GB) to keep room for the backups |
+| One key per project | a test key only has rights on its buckets, never on `backup-*` |
+| Prefixes | `backup-*` for the backups; `test-<project>` for the rest (can be emptied without fear) |
+| No off-site copy | `rclone sync` only copies `backup-*` |
+| Fill alert | beyond 80 % usage, once the Garage metrics are in VictoriaMetrics |
 
-Si les tests deviennent lourds ou fréquents : un S3 jetable dans `k3s-priv-01` plutôt que sur `s3-01`.
+If the tests become heavy or frequent: a disposable S3 in `k3s-priv-01` rather than on `s3-01`.
 
-**À décider** : le fournisseur S3 hors site. Passer à 4 disques (RAIDZ2) si la capacité devient insuffisante.
+**To decide**: the off-site S3 provider. Move to 4 disks (RAIDZ2) if the capacity becomes insufficient.
 
-## Reconstruction
+## Rebuild
 
-Même ordre que la construction (voir « Phases de construction »). Pour reconstruire de zéro, seules trois choses doivent
-exister en dehors de pve-01 :
+Same order as the build (see « Build phases »). To rebuild from scratch, only three things must exist outside pve-01:
 
-| Quoi | Où | Contenu |
+| What | Where | Content |
 |---|---|---|
-| **Git** | GitHub ou forge hors de pve-01 | Proxmox, OpenTofu, NixOS, k3s, Flux, toutes les applis |
-| **Clé age admin** | Poste admin + copie hors ligne (papier, YubiKey, coffre) | Déchiffre clan vars, sops Proxmox, sops OpenTofu, sops Flux |
-| **Sauvegardes** | Stockage hors de pve-01 | Volumes des applis, bases Postgres (et état OpenTofu si backend S3) |
+| **Git** | GitHub or a forge outside pve-01 | Proxmox, OpenTofu, NixOS, k3s, Flux, every app |
+| **Admin age key** | Admin workstation + offline copy (paper, YubiKey, safe) | Decrypts clan vars, Proxmox sops, OpenTofu sops, Flux sops |
+| **Backups** | Storage outside pve-01 | App volumes, Postgres databases (and OpenTofu state if S3 backend) |
 
-| Étape | Action | Outil | Durée indicative |
+| Step | Action | Tool | Indicative duration |
 |---|---|---|---|
-| 1 | Installer Proxmox (maison seulement) | ISO auto-install (`just pve-iso`, `just pve-usb-write`) | ~15 min |
-| 2 | Créer la machine vide | OpenTofu (`bpg/proxmox` ou `hcloud`) | ~2 min |
-| 3 | Installer NixOS + k3s | `clan machines install` | ~10 min |
-| 4 | Flux redéploie tout depuis Git | `autoDeployCharts` + `manifests` | ~10 min |
-| 5 | Restaurer les données | VolSync (populator ou restauration directe), CloudNativePG `recovery` ([docs/K3S-BACKUP.md](docs/K3S-BACKUP.md)) | selon le volume |
+| 1 | Install Proxmox (home only) | Unattended ISO (`just pve-iso`, `just pve-usb-write`) | ~15 min |
+| 2 | Create the empty machine | OpenTofu (`bpg/proxmox` or `hcloud`) | ~2 min |
+| 3 | Install NixOS + k3s | `clan machines install` | ~10 min |
+| 4 | Flux redeploys everything from Git | `manifests` (Flux bootstrap) | ~10 min |
+| 5 | Restore the data | VolSync (populator or direct restore), CloudNativePG `recovery` ([docs/K3S-BACKUP.md](docs/K3S-BACKUP.md)) | depends on the volume |
 
-Cible : une recette `just rebuild <cluster>` qui enchaîne les étapes 2 à 4 (`tofu apply` dans le bon dossier, puis
+Target: a `just rebuild <cluster>` recipe chaining steps 2 to 4 (`tofu apply` in the right folder, then
 `clan machines install`).
 
-## Sécurité
+## Security
 
-- **Secrets** : SOPS + age partout (clan vars, Proxmox, Flux), une seule clé admin à protéger.
-- **OpenBao** (fork libre de Vault) : pas au départ. Il est scellé à chaque redémarrage (déverrouillage manuel ou KMS),
-  ses propres secrets de démarrage doivent être stockés ailleurs, et c'est un service critique avec état de plus.
-  À introduire (via External Secrets Operator) seulement pour des **secrets dynamiques** : identifiants de base de
-  données temporaires, PKI interne (remplacerait step-ca), autorité de certificats SSH.
-- **Séparation public / privé** : deux clusters, deux VLAN, deux clés age, aucun flux du public vers l'intérieur
-  (voir Clusters public et privé).
-- **Cluster** : Pod Security Standards (`restricted` par défaut), NetworkPolicies, `securityContext` non-root dans
-  les valeurs Helm. L'API k3s et SSH ne sont accessibles que depuis le VLAN mgmt.
-- **Cluster public** : crowdsec, limitation de débit, mises à jour Renovate prioritaires.
-- **SSO** : authentik (ou équivalent) en forward-auth sur l'ingress pour les applis sans authentification propre.
+- **Secrets**: SOPS + age everywhere (clan vars, Proxmox, Flux), a single admin key to protect.
+- **OpenBao** (free fork of Vault): not at first. It is sealed at each restart (manual unseal or KMS), its own boot
+  secrets must be stored elsewhere, and it is one more critical stateful service. To introduce (through External
+  Secrets Operator) only for **dynamic secrets**: temporary database credentials, internal PKI (would replace
+  step-ca), SSH certificate authority.
+- **Public / private separation**: two clusters, two VLANs, two age keys, no flow from the public one towards the
+  inside (see Public and private clusters).
+- **Cluster**: Pod Security Standards (`baseline` enforced, `restricted` as a warning), NetworkPolicies, non-root
+  `securityContext` in the Helm values. The k3s API and SSH are only reachable from the admin workstation.
+- **Public cluster**: crowdsec, rate limiting, Renovate updates with priority.
+- **SSO**: authentik (or equivalent) as forward-auth on the ingress for the apps without their own authentication.
 
-## Fichiers concernés
+## Files involved
 
-- Nouveaux : `kubernetes/**` (Flux, infra, apps, clusters public/private), `modules/nixos/features/k3s/`,
-  `machines/k3s-pub-01/`, `machines/k3s-priv-01/` (et `machines/k3s-cloud-01/` optionnel), `rclone sync` sur `machines/s3-01/`, `infra/tofu/**` (modules, proxmox, hetzner), `renovate.json`, workflow CI (build des machines,
-  `clan vars check`, `kubeconform`, `tofu validate`), `infra/proxmox/**` (déjà commencé).
-- Modifiés : `flake.nix` (retrait des inputs nixpkgs d'applis au fil de la migration), `machines/flake-module.nix`
-  (nouvelles machines), `.sops.yaml` (règle pour `kubernetes/**/*.sops.yaml`).
-- À retirer au fil de la migration : `terraform/`, les modules `modules/nixos/features/*` migrés dans k3s.
+- New: `kubernetes/**` (Flux, infra, apps, public/private clusters), `modules/nixos/features/k3s/`,
+  `machines/k3s-pub-01/`, `machines/k3s-priv-01/` (and optional `machines/k3s-cloud-01/`), `rclone sync` on
+  `machines/s3-01/`, `infra/tofu/**` (modules, proxmox, hetzner), `renovate.json`, CI workflow (build of the machines,
+  `clan vars check`, `kubeconform`, `tofu validate`), `infra/proxmox/**` (already started).
+- Changed: `flake.nix` (removal of the app nixpkgs inputs along the migration), `machines/flake-module.nix` (new
+  machines), `.sops.yaml` (rule for `kubernetes/**/*.sops.yaml`).
+- To remove along the migration: `terraform/`, the `modules/nixos/features/*` modules migrated into k3s.
 
-## Vérification
+## Verification
 
-- **Pilote k3s** : depuis une VM vierge, `clan machines install` suffit à obtenir un cluster où Flux est `Ready` et
-  it-tools répond en HTTPS sur son domaine (certificat cert-manager valide).
-- **GitOps** : une PR Renovate sur it-tools mergée est déployée sans intervention, et aucune autre appli n'est
-  redéployée (`flux get helmreleases -A`).
-- **CI** : une PR avec un manifeste invalide échoue avant le merge.
-- **Reconstruction** : destruction de la VM, puis étapes 2 à 5. Les applis reviennent avec leurs données.
-- **OpenTofu** : `tofu plan` sans changement après un `apply` (pas de dérive), et une machine détruite puis recréée
-  reçoit la même IP / MAC.
-- **Cluster public** : depuis l'extérieur, seuls 80/443 répondent (`nmap`). Depuis la VM `k3s-pub-01`, aucune
-  connexion vers le lan, mgmt ou `k3s-priv-01` n'aboutit. Depuis le lan, l'API 6443 du public est joignable.
-- **Cloud** : depuis un projet Hetzner vide, `just rebuild cloud` remonte un cluster où seuls 80/443 sont
-  accessibles publiquement.
-- **Proxmox** : voir [docs/PROXMOX.md](docs/PROXMOX.md).
+- **k3s pilot**: from a blank VM, `clan machines install` is enough to get a cluster where Flux is `Ready` and
+  it-tools answers in HTTPS on its domain (valid cert-manager certificate).
+- **GitOps**: a merged Renovate PR on it-tools is deployed without intervention, and no other app is redeployed
+  (`flux get helmreleases -A`).
+- **CI**: a PR with an invalid manifest fails before the merge.
+- **Rebuild**: destruction of the VM, then steps 2 to 5. The apps come back with their data.
+- **OpenTofu**: `tofu plan` without changes after an `apply` (no drift), and a machine destroyed then recreated gets
+  the same IP / MAC.
+- **Public cluster**: from outside, only 80/443 answer (`nmap`). From the VM `k3s-pub-01`, no connection to the lan,
+  mgmt or `k3s-priv-01` succeeds. From the lan, the API 6443 of the public one is reachable.
+- **Cloud**: from an empty Hetzner project, `just rebuild cloud` brings back a cluster where only 80/443 are publicly
+  reachable.
+- **Proxmox**: see [docs/PROXMOX.md](docs/PROXMOX.md).

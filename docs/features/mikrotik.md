@@ -28,8 +28,8 @@
         <td><a href="https://mikrotik.com/">https://mikrotik.com/</a></td>
       </tr>
       <tr>
-        <th>Nix Homelab Module</th>
-        <td><a href="../../modules/features/mikrotik">modules/features/mikrotik</a></td>
+        <th>Source</th>
+        <td><a href="../../modules/nixos/features/mikrotik">modules/nixos/features/mikrotik</a></td>
       </tr>
     </tbody>
   </table>

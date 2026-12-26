@@ -25,6 +25,29 @@ This is a complete NixOS homelab setup that manages:
 Everything is declarative, reproducible, and version-controlled whenever
 possible.
 
+### 🧱 Stack
+
+<p align="center">
+<img src="./docs/imgs/stack.svg" alt="Homelab stack: bare metal, machines, operating system, platform, applications" width="800"/>
+</p>
+
+Each layer is built by the tools of the layer below, from Git:
+
+| Layer | Tools | Doc |
+|---|---|---|
+| **Applications** | Helm charts deployed by Flux in k3s; NixOS services and rootless Podman on the other machines | [All features](./docs/all-features.md) |
+| **Platform** | k3s (installed by NixOS), Flux (GitOps), Helm, Traefik, Renovate | [k3s](./docs/features/k3s.md), [K3S-ACCESS](./docs/K3S-ACCESS.md) |
+| **Operating system** | NixOS, clan (install and update), disko (disks), sops / age (secrets) | [ADD-MACHINE](./docs/ADD-MACHINE.md) |
+| **Machines** | OpenTofu creates the empty VMs on Proxmox (later Hetzner Cloud) | [PROXMOX-VM](./docs/PROXMOX-VM.md) |
+| **Bare metal** | Proxmox VE (unattended ISO, Ansible); NixOS directly on servers, laptops, Raspberry Pi | [PROXMOX](./docs/PROXMOX.md) |
+
+Backups: Garage S3 on `s3-01`, NixOS on bare metal, independent of Proxmox and
+k3s, then rclone to an off-site S3 ([Garage](./docs/features/garage.md)).
+
+How to build a stack, step by step: [docs/STACK.md](./docs/STACK.md). Full
+architecture and roadmap: [INFRA.md](./INFRA.md). Diagram source:
+[docs/stack.d2](./docs/stack.d2) (`just doc-diagrams`).
+
 ### Why Clan?
 
 I'm using [Clan](./docs/clan.md) to simplify infrastructure management:
@@ -116,6 +139,12 @@ All Available homelab features :
   </tr>
   <tr>
     <td align="center" width="16%">
+      <a href="/docs/all-features.md#core-services" title="GitOps: each k3s cluster applies its folder of kubernetes/clusters (installed by the k3s feature)">
+        <img src="https://cdn.jsdelivr.net/gh/simple-icons/simple-icons/icons/flux.svg" width="48" height="48" alt="Flux"/>
+        <br/>Flux
+      </a>
+    </td>
+    <td align="center" width="16%">
       <a href="/docs/all-features.md#core-services" title="S3-compatible object storage (backups)">
         <img src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/garage.png" width="48" height="48" alt="Garage"/>
         <br/>Garage
@@ -145,14 +174,14 @@ All Available homelab features :
         <br/>grist
       </a>
     </td>
+  </tr>
+  <tr>
     <td align="center" width="16%">
       <a href="/docs/all-features.md#system-health" title="Highly customisable dashboard with Docker and service API integrations">
         <img src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/homepage.png" width="48" height="48" alt="Homepage"/>
         <br/>Homepage
       </a>
     </td>
-  </tr>
-  <tr>
     <td align="center" width="16%">
       <a href="/docs/all-features.md#essentials" title="Collection of handy online tools for developers, with great UX">
         <img src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/it-tools.png" width="48" height="48" alt="it-tools"/>
@@ -183,14 +212,14 @@ All Available homelab features :
         <br/>LLDAP
       </a>
     </td>
+  </tr>
+  <tr>
     <td align="center" width="16%">
       <a href="/docs/all-features.md#core-services" title="MikroTik RouterOS management helpers">
         <img src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/mikrotik.png" width="48" height="48" alt="MikroTik"/>
         <br/>MikroTik
       </a>
     </td>
-  </tr>
-  <tr>
     <td align="center" width="16%">
       <a href="/docs/all-features.md#essentials" title="Minimalist and opinionated feed reader">
         <img src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/miniflux.png" width="48" height="48" alt="Miniflux"/>
@@ -221,18 +250,24 @@ All Available homelab features :
         <br/>Ollama
       </a>
     </td>
+  </tr>
+  <tr>
     <td align="center" width="16%">
       <a href="/docs/all-features.md#ai" title="Web interface for Ollama LLM management">
         <img src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/open-webui.png" width="48" height="48" alt="Open WebUI"/>
         <br/>Open WebUI
       </a>
     </td>
-  </tr>
-  <tr>
     <td align="center" width="16%">
       <a href="/docs/all-features.md#core-services" title="Implementation of the SSH protocol">
         <img src="https://cdn.jsdelivr.net/gh/selfhst/icons/webp/openssh.webp" width="48" height="48" alt="OpenSSH"/>
         <br/>OpenSSH
+      </a>
+    </td>
+    <td align="center" width="16%">
+      <a href="/docs/all-features.md#core-services" title="Creates the VMs on Proxmox (provider bpg/proxmox 0.123.1)">
+        <img src="https://cdn.jsdelivr.net/gh/simple-icons/simple-icons/icons/opentofu.svg" width="48" height="48" alt="OpenTofu"/>
+        <br/>OpenTofu
       </a>
     </td>
     <td align="center" width="16%">
@@ -247,6 +282,14 @@ All Available homelab features :
         <br/>Proxmox VE
       </a>
     </td>
+    <td align="center" width="16%">
+      <a href="/docs/all-features.md#core-services" title="Hypervisor of the homelab: VMs (k3s, gpu) and LXC">
+        <img src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/proxmox.png" width="48" height="48" alt="Proxmox VE"/>
+        <br/>Proxmox VE
+      </a>
+    </td>
+  </tr>
+  <tr>
     <td align="center" width="16%">
       <a href="/docs/all-features.md#essentials" title="Internet Radio">
         <img src="https://raw.githubusercontent.com/pinpox/radio/4ebb907732a165dfd80b4147884536add4ee1384/static/icon-192.png" width="48" height="48" alt="Radio"/>
@@ -265,8 +308,6 @@ All Available homelab features :
         <br/>Shaarli
       </a>
     </td>
-  </tr>
-  <tr>
     <td align="center" width="16%">
       <a href="/docs/all-features.md#deprecated-services" title="Private certificate authority (X.509 & SSH) & ACME server for secure automated certificate management, so you can use TLS everywhere & SSO for SSH">
         <img src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/step-ca.png" width="48" height="48" alt="Step CA"/>
@@ -285,6 +326,8 @@ All Available homelab features :
         <br/>Vector
       </a>
     </td>
+  </tr>
+  <tr>
     <td align="center" width="16%">
       <a href="/docs/all-features.md#system-health" title="User friendly log database from VictoriaMetrics">
         <img src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/victoriametrics.png" width="48" height="48" alt="VictoriaLogs"/>
@@ -303,17 +346,12 @@ All Available homelab features :
         <br/>Wastebin
       </a>
     </td>
-  </tr>
-  <tr>
     <td align="center" width="16%">
       <a href="/docs/all-features.md#core-services" title="Identity and access management platform">
         <img src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/zitadel.png" width="48" height="48" alt="ZITADEL"/>
         <br/>ZITADEL
       </a>
     </td>
-    <td width="16%"></td>
-    <td width="16%"></td>
-    <td width="16%"></td>
     <td width="16%"></td>
     <td width="16%"></td>
   </tr>
@@ -387,7 +425,7 @@ My main desktop workstation for daily development and productivity.
 Where a host's configuration lives depends on the tool that manages it.
 **`machines/` is reserved to clan**: clan declares a machine for every
 directory under `machines/`, so hosts managed by other tools live elsewhere
-(see [INFRA.md](./INFRA.md), « Où vit la configuration d'une machine »).
+(see [INFRA.md](./INFRA.md), « Where a machine's configuration lives »).
 
 List maintained by hand:
 

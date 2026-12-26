@@ -28,8 +28,8 @@
         <td><a href="https://garagehq.deuxfleurs.fr">https://garagehq.deuxfleurs.fr</a></td>
       </tr>
       <tr>
-        <th>Nix Homelab Module</th>
-        <td><a href="../../modules/features/garage">modules/features/garage</a></td>
+        <th>Source</th>
+        <td><a href="../../modules/nixos/features/garage">modules/nixos/features/garage</a></td>
       </tr>
     </tbody>
   </table>
@@ -42,7 +42,7 @@
 [Garage](https://garagehq.deuxfleurs.fr/) is a lightweight, S3-compatible
 object store. In this homelab it is the local backup target of the k3s
 clusters (VolSync/restic, CloudNativePG), running on the dedicated backup
-machine `blackbox` (see [INFRA.md](../../INFRA.md) and
+machine `s3-01` (see [INFRA.md](../../INFRA.md) and
 [K3S-BACKUP.md](../K3S-BACKUP.md)).
 
 ## How it is deployed
@@ -88,11 +88,27 @@ homelab.features.caddy = {
 };
 ```
 
-Then generate the vars (new keys appear when a new key name is used):
+Then deploy: `just nixos-update <MACHINE>` generates the vars first (a new
+key name gets its new key).
 
-```bash
-clan vars generate <MACHINE>
+## Test buckets
+
+The same Garage also hosts buckets to test projects that use S3. To keep the
+backups safe:
+
+- one key per project, with rights on its own buckets only (never `backup-*`);
+- a `test-<project>` prefix, and a quota on every test bucket:
+
+```nix
+buckets.test-myproject = {
+  readWrite = [ "myproject" ];
+  quota.maxSize = "50G"; # writes refused beyond it
+};
 ```
+
+`garage-init` applies the quotas at every start (a quota removed from the
+config is removed from Garage). Keep the sum of the test quotas well below the
+free space needed by the backups.
 
 ## Client credentials
 

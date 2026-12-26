@@ -28,8 +28,8 @@
         <td><a href="https://github.com/vectordotdev/vector">https://github.com/vectordotdev/vector</a></td>
       </tr>
       <tr>
-        <th>Nix Homelab Module</th>
-        <td><a href="../../modules/features/vector">modules/features/vector</a></td>
+        <th>Source</th>
+        <td><a href="../../modules/nixos/features/vector">modules/nixos/features/vector</a></td>
       </tr>
     </tbody>
   </table>

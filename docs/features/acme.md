@@ -28,8 +28,8 @@
         <td><a href="https://go-acme.github.io/lego/">https://go-acme.github.io/lego/</a></td>
       </tr>
       <tr>
-        <th>Nix Homelab Module</th>
-        <td><a href="../../modules/features/acme">modules/features/acme</a></td>
+        <th>Source</th>
+        <td><a href="../../modules/nixos/features/acme">modules/nixos/features/acme</a></td>
       </tr>
     </tbody>
   </table>

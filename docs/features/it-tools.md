@@ -28,8 +28,8 @@
         <td><a href="https://github.com/sharevb/it-tools">https://github.com/sharevb/it-tools</a></td>
       </tr>
       <tr>
-        <th>Nix Homelab Module</th>
-        <td><a href="../../modules/features/it-tools">modules/features/it-tools</a></td>
+        <th>Source</th>
+        <td><a href="../../modules/nixos/features/it-tools">modules/nixos/features/it-tools</a></td>
       </tr>
     </tbody>
   </table>

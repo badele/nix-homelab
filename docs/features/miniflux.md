@@ -28,8 +28,8 @@
         <td><a href="https://miniflux.app">https://miniflux.app</a></td>
       </tr>
       <tr>
-        <th>Nix Homelab Module</th>
-        <td><a href="../../modules/features/miniflux">modules/features/miniflux</a></td>
+        <th>Source</th>
+        <td><a href="../../modules/nixos/features/miniflux">modules/nixos/features/miniflux</a></td>
       </tr>
     </tbody>
   </table>

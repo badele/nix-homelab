@@ -19,7 +19,7 @@
 # - Role: k3s server (feature k3s, docs/features/k3s.md); Flux to come. See INFRA.md.
 
 let
-  # Sources allowed to open SSH (the admin workstation, INFRA.md « Plan réseau »).
+  # Sources allowed to open SSH (the admin workstation, INFRA.md « Network plan »).
   # badxps still has an address in INFRA (.244.224) and uses it to reach
   # 192.168.244.0/24: keep it until its extra bridges are removed.
   adminSources = [
@@ -56,7 +56,7 @@ in
     features = {
       homelab-summary.enable = true;
 
-      # Private cluster (INFRA.md « Clusters public et privé »)
+      # Private cluster (INFRA.md « Public and private clusters »)
       k3s = {
         enable = true;
         # Plan of the cluster networks: 10.42/10.43 private, 10.52/10.53 public

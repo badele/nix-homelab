@@ -4,7 +4,7 @@ S3 storage of the homelab (formerly `blackbox`): Garage storing the backups of
 the k3s clusters (`backup-*` buckets), plus quota-limited buckets to test
 projects that use S3 (`test-*`). Kept on a dedicated machine so backups survive
 a failure of pve-01 or of the clusters. No application workload runs here. Architecture and backup
-strategy: [INFRA.md](../../INFRA.md) (phase 0a, « Machine de stockage S3 »),
+strategy: [INFRA.md](../../INFRA.md) (phase 0a, « S3 storage machine: s3-01 »),
 [docs/K3S-BACKUP.md](../../docs/K3S-BACKUP.md).
 
 ## Hardware

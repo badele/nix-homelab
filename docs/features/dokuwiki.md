@@ -28,8 +28,8 @@
         <td><a href="https://www.dokuwiki.org/">https://www.dokuwiki.org/</a></td>
       </tr>
       <tr>
-        <th>Nix Homelab Module</th>
-        <td><a href="../../modules/features/dokuwiki">modules/features/dokuwiki</a></td>
+        <th>Source</th>
+        <td><a href="../../modules/nixos/features/dokuwiki">modules/nixos/features/dokuwiki</a></td>
       </tr>
     </tbody>
   </table>

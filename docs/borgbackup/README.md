@@ -36,7 +36,7 @@ The public/private SSH key and the borg backup passphrase are created and shared
 across other hosts:
 
 ```bash
-clan machines update houston
+just nixos-update houston
 
 clan vars get houston borgbackup/borgbackup/borgbackup.ssh.pub | ssh -p23 u444061.your-storagebox.de install-ssh-key
 ```

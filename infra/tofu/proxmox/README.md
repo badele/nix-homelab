@@ -2,7 +2,7 @@
 
 Creates the empty VMs on the Proxmox nodes (provider `bpg/proxmox`). Everything
 inside a VM is clan's job (`machines/<name>/`), everything inside a k3s cluster
-is Flux's job. Architecture: [INFRA.md](../../../INFRA.md) (« Couche 1 :
+is Flux's job. Architecture: [INFRA.md](../../../INFRA.md) (« Layer 1:
 machines »).
 
 | File | Content |

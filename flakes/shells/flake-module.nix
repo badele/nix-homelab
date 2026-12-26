@@ -88,8 +88,16 @@
             ]
           ))
 
+          # Kubernetes (k3s clusters, docs/K3S-ACCESS.md). fluxcd comes from the
+          # same nixpkgs as the Flux installed by the k3s feature: same version.
+          kubectl
+          fluxcd
+
           # Certificate
           step-cli
+
+          # Documentation generator (scripts/get_app_list.py reads the HelmReleases)
+          (python3.withPackages (p: [ p.pyyaml ]))
 
           # markdown web server
           inputs.gosect.packages.${system}.gosect

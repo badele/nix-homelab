@@ -28,8 +28,8 @@
         <td><a href="https://github.com/lldap/lldap">https://github.com/lldap/lldap</a></td>
       </tr>
       <tr>
-        <th>Nix Homelab Module</th>
-        <td><a href="../../modules/features/lldap">modules/features/lldap</a></td>
+        <th>Source</th>
+        <td><a href="../../modules/nixos/features/lldap">modules/nixos/features/lldap</a></td>
       </tr>
     </tbody>
   </table>
