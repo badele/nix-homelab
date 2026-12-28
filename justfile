@@ -393,6 +393,30 @@ k8s-kubescape APP *ARGS:
       echo "(summary: add --detail for the full report)"
     fi
 
+[doc('Renovate dry run on the local repo (renovate.json5): newer versions of the Flux charts and images, their age, and whether Renovate would open the PR now. No token, nothing pushed. --detail: keep the full JSON log')]
+[group('k3s')]
+renovate-check *ARGS:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    for tool in renovate renovate-config-validator python3; do
+      command -v "$tool" >/dev/null || { echo "error: $tool not found, load the devshell (nix develop)" >&2; exit 1; }
+    done
+    log="$(mktemp --suffix=.renovate.json)"
+    case " {{ARGS}} " in
+      *" --detail "*) echo "full log: $log" ;;
+      *) trap 'rm -f "$log"' EXIT ;;
+    esac
+    echo "=== renovate.json5 (renovate-config-validator) ==="
+    out="$(renovate-config-validator --strict 2>&1)" || { echo "$out" >&2; exit 1; }
+    echo "  valid"
+    echo "=== updates (renovate --platform=local --dry-run=lookup) ==="
+    # Reads the working tree (uncommitted changes included); the registries
+    # are queried anonymously (GITHUB_COM_TOKEN raises the GitHub limits)
+    LOG_LEVEL=debug LOG_FORMAT=json renovate --platform=local --dry-run=lookup > "$log" 2>&1 \
+      || { tail -5 "$log" >&2; exit 1; }
+    min_age="$(python3 -c 'import re,sys; print(re.search(r"minimumReleaseAge:\s*.(\d+) days", open("renovate.json5").read()).group(1))')"
+    python3 scripts/renovate_summary.py "$log" "$min_age"
+
 ###############################################################################
 # Hetzner
 ###############################################################################

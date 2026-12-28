@@ -367,6 +367,35 @@ kubectl -n flux-system get secret sops-canary -o jsonpath='{.data.canary}' | bas
 A suspension is not in Git: always resume afterwards (`flux get all -A` shows
 `SUSPENDED True`).
 
+## Updates (Renovate)
+
+Renovate watches the versions written in `kubernetes/` and opens one PR per
+update: chart versions (HelmRelease, OCIRepository, HelmRepository) and the
+images of the HelmRelease values. Configuration: `renovate.json5` at the root
+of the repo (`flux` manager only for now).
+
+- **Supply chain**: a version is proposed once it is **14 days old**
+  (`minimumReleaseAge`). ghcr.io and quay.io do not give a publication date:
+  these versions stay pending, listed in the « Dependency Dashboard » issue,
+  where ticking one opens its PR.
+- **Activation** (once): install the Renovate GitHub App (Mend) on the
+  repository. It reads `renovate.json5`, so no onboarding PR, and opens the
+  Dependency Dashboard issue.
+- **Merge**: read the release notes in the PR, scan
+  (`just k8s-scan <app>`, `just k8s-kubescape <app>` on the PR branch), merge:
+  Flux deploys.
+
+Check locally, without a token and without opening anything:
+
+```bash
+just renovate-check            # validates renovate.json5, lists the newer versions
+just renovate-check --detail   # also keeps the full JSON log of the run
+```
+
+Each newer version is shown with its age and what Renovate would do: `ready`
+(PR now), `pending (n more days)`, or `no date, pending`. It reads the working
+tree: a change of `renovate.json5` is checked before it is committed.
+
 ## Security scan (trivy)
 
 `just k8s-scan <app>` checks an app as it will be deployed: each HelmRelease of

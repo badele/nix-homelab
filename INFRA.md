@@ -195,6 +195,7 @@ redeploys it-tools without intervention.
 | Ingress: Traefik (k3s) | ✅ |
 | cert-manager: wildcard `*.ma-cabane.net` (Let's Encrypt, DNS-01 Hetzner), default certificate of Traefik ([docs/FLUX.md](docs/FLUX.md), « Certificates ») | 🔧 |
 | App names in blocky: `homelab.features.k3s.apps` (external-dns not needed for the private cluster) | ✅ |
+| Renovate: `renovate.json5` (Flux charts and images, 14 days minimum), `just renovate-check` ([docs/FLUX.md](docs/FLUX.md), « Updates »); still to do: install the GitHub App | 🔧 |
 | VolSync (restic → `backup-private`), CloudNativePG (Barman → Garage) | ⬜ |
 | Monitoring | ⬜ |
 | Restore test of a PVC and a database on a new cluster ([docs/K3S-BACKUP.md](docs/K3S-BACKUP.md)) | ⬜ |
@@ -813,7 +814,7 @@ Target: a `just rebuild <cluster>` recipe chaining steps 2 to 4 (`tofu apply` in
 
 - New: `kubernetes/**` (Flux, infra, apps, public/private clusters), `modules/nixos/features/k3s/`,
   `machines/k3s-pub-01/`, `machines/k3s-priv-01/` (and optional `machines/k3s-cloud-01/`), `rclone sync` on
-  `machines/s3-01/`, `infra/tofu/**` (modules, proxmox, hetzner), `renovate.json`, CI workflow (build of the machines,
+  `machines/s3-01/`, `infra/tofu/**` (modules, proxmox, hetzner), `renovate.json5`, CI workflow (build of the machines,
   `clan vars check`, `kubeconform`, `tofu validate`), `infra/proxmox/**` (already started).
 - Changed: `flake.nix` (removal of the app nixpkgs inputs along the migration), `machines/flake-module.nix` (new
   machines), `.sops.yaml` (rule for `kubernetes/**/*.sops.yaml`).

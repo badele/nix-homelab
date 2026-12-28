@@ -1,0 +1,25 @@
+// Renovate: update PRs for the Flux manifests (kubernetes/).
+// Check locally, without a token nor a PR: just renovate-check (docs/FLUX.md).
+{
+  $schema: 'https://docs.renovatebot.com/renovate-schema.json',
+  extends: ['config:recommended'],
+
+  // Only the Flux manifests for now. The flux manager reads the chart
+  // versions (HelmRelease, OCIRepository, HelmRepository) and the images of
+  // the HelmRelease values.
+  enabledManagers: ['flux'],
+  flux: {
+    managerFilePatterns: ['/^kubernetes/.+\\.ya?ml$/'],
+  },
+
+  // Supply chain: a version is proposed once it is at least 14 days old.
+  // A version without a publication date (ghcr.io, quay.io do not give one)
+  // stays pending: tick it in the Dependency Dashboard issue to get its PR.
+  minimumReleaseAge: '14 days',
+  minimumReleaseAgeBehaviour: 'timestamp-required',
+
+  // One PR per dependency, the PR title says what changes.
+  semanticCommits: 'enabled',
+  semanticCommitType: 'chore',
+  labels: ['renovate'],
+}
