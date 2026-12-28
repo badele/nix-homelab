@@ -148,13 +148,19 @@ All Available homelab features :
       </a>
     </td>
     <td align="center" width="16%">
+      <a href="/docs/all-features.md#core-services" title="Certificates for the cluster (Let's Encrypt, DNS-01)">
+        <img src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/cert-manager.png" width="48" height="48" alt="cert-manager"/>
+        <br/>cert-manager
+      </a>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="16%">
       <a href="/docs/all-features.md#essentials" title="Simple to use and highly versatile wiki software">
         <img src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/dokuwiki.png" width="48" height="48" alt="DokuWiki"/>
         <br/>DokuWiki
       </a>
     </td>
-  </tr>
-  <tr>
     <td align="center" width="16%">
       <a href="/docs/all-features.md#core-services" title="GitOps: each k3s cluster applies its folder of kubernetes/clusters (installed by the k3s feature)">
         <img src="https://cdn.jsdelivr.net/gh/simple-icons/simple-icons/icons/flux.svg" width="48" height="48" alt="Flux"/>
@@ -185,14 +191,14 @@ All Available homelab features :
         <br/>Grafana
       </a>
     </td>
+  </tr>
+  <tr>
     <td align="center" width="16%">
       <a href="/docs/all-features.md#essentials" title="Next generation of spreadsheets">
         <img src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/grist.png" width="48" height="48" alt="grist"/>
         <br/>grist
       </a>
     </td>
-  </tr>
-  <tr>
     <td align="center" width="16%">
       <a href="/docs/all-features.md#system-health" title="Highly customisable dashboard with Docker and service API integrations">
         <img src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/homepage.png" width="48" height="48" alt="Homepage"/>
@@ -203,12 +209,6 @@ All Available homelab features :
       <a href="/docs/all-features.md#essentials" title="Collection of handy online tools for developers, with great UX">
         <img src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/it-tools.png" width="48" height="48" alt="it-tools"/>
         <br/>it-tools
-      </a>
-    </td>
-    <td align="center" width="16%">
-      <a href="/docs/all-features.md#essentials" title="Collection of handy online tools for developers, with great UX">
-        <img src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/it-tools.png" width="48" height="48" alt="it-tools (k8s)"/>
-        <br/>it-tools (k8s)
       </a>
     </td>
     <td align="center" width="16%">

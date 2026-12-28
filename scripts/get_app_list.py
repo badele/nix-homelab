@@ -49,6 +49,10 @@ def select_catalog():
 # HelmRelease annotations read for the documentation
 ANNOTATION_PREFIX = "homelab/"
 
+# Key of a NixOS recipe migrated to k3s (appInfos.migratedTo), the k3s app
+# keeping the plain key
+LEGACY_SUFFIX = "-nixos"
+
 
 def first_image_tag(values):
     """First image.tag found in Helm values (depth first), or None."""
@@ -191,6 +195,10 @@ def generate_all_available_icons_features_table(
     apps = []
     for app_key, app_data in apps_data.items():
         app_infos = app_data.get("appInfos", {})
+
+        # Legacy NixOS recipe: the app that replaces it is in the grid
+        if app_infos.get("migratedTo"):
+            continue
 
         # Build icon URL
         icon_name = app_infos.get("icon", "")
@@ -341,8 +349,9 @@ def extract_apps_from_data(apps_data, only_enabled=True, include_deprecated=True
                 "url": app_infos.get("url", ""),
                 "service_url": app_infos.get("serviceURL", ""),
                 "source": app_infos.get("source")
-                or f"modules/nixos/features/{app_key}",
+                or f"modules/nixos/features/{app_key.removesuffix(LEGACY_SUFFIX)}",
                 "deprecated": deprecated_msg,
+                "migrated_to": app_infos.get("migratedTo") or "",
                 "enabled": app_data.get("enable", False),
             }
         )
@@ -546,6 +555,74 @@ def generate_deprecated_table(apps, icon_size=32):
     return "\n".join(html)
 
 
+def generate_legacy_table(apps, replacements, icon_size=32):
+    """
+    Generate HTML table for the legacy NixOS recipes: NixOS (podman) features
+    replaced by an app of the k3s cluster (appInfos.migratedTo), kept as a
+    fallback. Apps are sorted alphabetically by name.
+
+    Columns: Icon, Service Name, From (platform and version of the recipe),
+    To (platform and version of the app that replaces it), Migrated to, Source
+
+    replacements: key → app that replaces the recipe (same key, without suffix)
+    """
+    legacy_apps = sorted(
+        (app for app in apps if app["migrated_to"]), key=lambda x: x["name"].lower()
+    )
+    if not legacy_apps:
+        return ""
+
+    html = []
+    html.append('<h2 id="legacy-nixos-recipes">Legacy NixOS recipes</h2>')
+    html.append(
+        "<p>NixOS recipes replaced by an app of the k3s cluster (Flux), kept for now as a fallback "
+        '(<a href="/docs/FLUX.md#migrating-a-nixos-recipe">Migrating a NixOS recipe</a>).</p>'
+    )
+    html.append("<table>")
+    html.append("  <thead>")
+    html.append("    <tr>")
+    for column in ("Icon", "Service Name", "From", "To", "Migrated to", "Source"):
+        html.append(f"      <th>{column}</th>")
+    html.append("    </tr>")
+    html.append("  </thead>")
+    html.append("  <tbody>")
+
+    for app in legacy_apps:
+        key = app["key"].removesuffix(LEGACY_SUFFIX)
+        html.append("    <tr>")
+        html.append('      <td align="center">')
+        if app["icon_url"]:
+            html.append(
+                f'        <img src="{app["icon_url"]}" width="{icon_size}" height="{icon_size}" alt="{app["name"]}"/>'
+            )
+        else:
+            html.append(f"        {app['icon_name'] or '📦'}")
+        html.append("      </td>")
+        local_doc_file = f"docs/features/{key}.md"
+        if os.path.exists(local_doc_file):
+            html.append(
+                f'      <td><a href="/{local_doc_file}#legacy-nixos-recipe">{app["name"]} 📚</a></td>'
+            )
+        else:
+            html.append(f"      <td>{app['name']}</td>")
+        target = replacements.get(key, {})
+        platform = target.get("platform", "")
+        html.append(f"      <td>{app['platform']}({app['version']})</td>")
+        html.append(
+            f"      <td>{'k3s' if platform == 'k8s' else platform}({target.get('version', '')})</td>"
+        )
+        html.append(
+            f'      <td><a href="/{app["migrated_to"]}">{app["migrated_to"]}</a></td>'
+        )
+        html.append(f'      <td><a href="/{app["source"]}">{app["source"]}</a></td>')
+        html.append("    </tr>")
+
+    html.append("  </tbody>")
+    html.append("</table>")
+
+    return "\n".join(html)
+
+
 def generate_all_available_features_table(apps_data, icon_size=32):
     """
     Generate an HTML tables with all features (by category section), sorted by application name
@@ -577,15 +654,27 @@ def generate_all_available_features_table(apps_data, icon_size=32):
         apps_data, only_enabled=False, include_deprecated=True
     )
 
-    # Separate active and deprecated apps
-    active_apps = [app for app in all_apps if not app["deprecated"]]
-    deprecated_apps = [app for app in all_apps if app["deprecated"]]
+    # Separate active, legacy (migrated to k3s) and deprecated apps
+    active_apps = [
+        app for app in all_apps if not app["deprecated"] and not app["migrated_to"]
+    ]
+    legacy_apps = [app for app in all_apps if app["migrated_to"]]
+    deprecated_apps = [
+        app for app in all_apps if app["deprecated"] and not app["migrated_to"]
+    ]
 
     html_parts = []
 
     # Generate active apps table by category
     if active_apps:
         html_parts.append(generate_features_table_by_category(active_apps, icon_size))
+
+    # Generate legacy NixOS recipes table
+    if legacy_apps:
+        if html_parts:
+            html_parts.append("\n---\n")
+        by_key = {app["key"]: app for app in all_apps}
+        html_parts.append(generate_legacy_table(legacy_apps, by_key, icon_size))
 
     # Generate deprecated apps table
     if deprecated_apps:
@@ -596,13 +685,14 @@ def generate_all_available_features_table(apps_data, icon_size=32):
     return "\n".join(html_parts)
 
 
-def generate_feature_detail_html(app, icon_size=64):
+def generate_feature_detail_html(app, icon_size=64, legacy=None):
     """
     Generate detailed HTML description for a single feature/app.
 
     Args:
         app: App dictionary with normalized structure
         icon_size: Size of icon in pixels (default: 64)
+        legacy: the legacy NixOS recipe this app replaces, if any
 
     Returns:
         str: HTML markup with detailed app information
@@ -666,6 +756,27 @@ def generate_feature_detail_html(app, icon_size=64):
     html.append("    </tbody>")
     html.append("  </table>")
 
+    # Legacy NixOS recipe replaced by this app
+    if legacy:
+        html.append('  <h2 id="legacy-nixos-recipe">Legacy NixOS recipe</h2>')
+        html.append(
+            "  <p>This app replaces a NixOS recipe, kept for now as a fallback "
+            '(<a href="/docs/FLUX.md#migrating-a-nixos-recipe">Migrating a NixOS recipe</a>).</p>'
+        )
+        html.append("  <table>")
+        html.append("    <tbody>")
+        for label, value in (
+            ("Platform", legacy["platform"]),
+            ("Version", legacy["version"]),
+            ("Source", f'<a href="../../{legacy["source"]}">{legacy["source"]}</a>'),
+        ):
+            html.append("      <tr>")
+            html.append(f"        <th>{label}</th>")
+            html.append(f"        <td>{value}</td>")
+            html.append("      </tr>")
+        html.append("    </tbody>")
+        html.append("  </table>")
+
     # Deprecation notice if applicable
     if app["deprecated"]:
         html.append("  <h2>⚠️ Deprecation Notice</h2>")
@@ -695,9 +806,13 @@ def generate_all_feature_detail_files(apps_data, icon_size=64):
         apps_data, only_enabled=False, include_deprecated=True
     )
 
+    by_key = {app["key"]: app for app in all_apps}
     count = 0
     for app in all_apps:
-        content = generate_feature_detail_html(app, icon_size)
+        if app["migrated_to"]:
+            continue  # shown on the page of the app that replaces it
+        legacy = by_key.get(f"{app['key']}{LEGACY_SUFFIX}")
+        content = generate_feature_detail_html(app, icon_size, legacy)
         filename = f"feature_{app['key']}.html"
         writeContentToFile(filename, content)
         count += 1
@@ -724,16 +839,30 @@ if __name__ == "__main__":
     for source in (select_catalog(), select_helmreleases()):
         for key, value in source.items():
             if key in data:
-                # Same app on two platforms during a migration (e.g. it-tools in
-                # podman on constellation and in k3s): keep both, suffixed.
                 infos = value["appInfos"]
                 platform = infos.get("platform", "other")
+                # NixOS recipe migrated to k3s (appInfos.migratedTo): the k3s
+                # app takes the name, the recipe becomes a legacy entry
+                if data[key]["appInfos"].get("migratedTo") and platform == "k8s":
+                    data[f"{key}{LEGACY_SUFFIX}"] = data.pop(key)
+                    data[key] = value
+                    continue
+                # Other duplicates (same app on two platforms, not marked as
+                # migrated): keep both, suffixed.
                 if f"{key}-{platform}" in data or data[key]["appInfos"].get("platform") == platform:
                     print(f"warning: {key} defined twice, keeping the first one", file=sys.stderr)
                     continue
                 infos["displayName"] = f'{infos.get("displayName") or key} ({platform})'
                 key = f"{key}-{platform}"
             data[key] = value
+
+    for key, value in data.items():
+        migrated_to = value.get("appInfos", {}).get("migratedTo")
+        if migrated_to and not key.endswith(LEGACY_SUFFIX):
+            print(
+                f"warning: {key}: migratedTo {migrated_to}, but no HelmRelease named {key}",
+                file=sys.stderr,
+            )
 
     # Generate icon grid table
     content = generate_all_available_icons_features_table(

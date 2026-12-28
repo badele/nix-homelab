@@ -247,6 +247,30 @@ Example: `it-tools`
 7. **Document**: `just doc-update` (the HelmRelease annotations feed
    `docs/all-features.md`).
 
+### Migrating a NixOS recipe
+
+An app that ran as a NixOS feature (podman, `modules/nixos/features/<app>`)
+moves to the cluster while its NixOS recipe is kept for now (fallback,
+rollback). Example: it-tools, still enabled on constellation, unpublished.
+
+1. Name the HelmRelease like the feature (`it-tools`), with its `homelab/*`
+   annotations: the docs show it under this name.
+2. In the NixOS module, mark the recipe as replaced:
+
+   ```nix
+   # modules/nixos/features/<app>/default.nix, appInfos
+   migratedTo = "kubernetes/apps/base/<app>";
+   ```
+
+3. Publish the name from the cluster and remove it from the old host in the
+   same commit (step 6 above).
+4. `just doc-update`: the app appears once (k3s) in the README and
+   `docs/all-features.md`; the recipe moves to « Legacy NixOS recipes », and the
+   page `docs/features/<app>.md` gets a « Legacy NixOS recipe » block.
+
+When the fallback is no longer needed: remove the feature from the machines,
+then the module; the legacy entry disappears at the next `just doc-update`.
+
 ## Certificates (cert-manager)
 
 Every Ingress of the cluster gets valid HTTPS without TLS settings of its own:

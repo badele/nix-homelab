@@ -69,6 +69,8 @@ in
           url = appUrl;
           pinnedVersion = appPinnedVersion;
           serviceURL = exposedURL;
+          # Replaced by the k3s app (Flux): this recipe is kept as a fallback
+          migratedTo = "kubernetes/apps/base/it-tools";
         };
       };
     }

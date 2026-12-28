@@ -1,5 +1,6 @@
 # it-tools: first application deployed by Flux (stateless, no data).
-# Same image as the NixOS feature on constellation (modules/nixos/features/it-tools).
+# Replaces the NixOS recipe modules/nixos/features/it-tools (legacy, kept as a
+# fallback on constellation; docs/FLUX.md, « Migrating a NixOS recipe »).
 apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease
 metadata:
