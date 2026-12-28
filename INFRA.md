@@ -119,7 +119,7 @@ same order (see Rebuild). A phase is done when its completion criterion is check
 | **0. Physical base** | **s3-01** (Garage), **Proxmox** on pve-01 | Prerequisites | The two physical machines everything else uses: backup storage and hypervisor | ✅ 0a s3-01 · ✅ 0b Proxmox |
 | **1. Private cluster** | OpenTofu, VM `k3s-priv-01`, NixOS + k3s, Flux | Phase 0 (Proxmox) | First cluster, not exposed to the Internet | in progress |
 | **2. Shared cluster infrastructure** | cert-manager, external-dns, VolSync, CloudNativePG, monitoring | Phase 1, phase 0 (Garage) | The shared base must exist before the apps, and the backups before the data | in progress |
-| **3. Private apps** | homepage, gatus, grafana/victoriametrics, open-webui…; VM `gpu-01` (ollama), LXC `dns-01` | Phase 2 | First data to protect: only once backup **and** restore are proven | to do |
+| **3. Private apps** | homepage, gatus, grafana/victoriametrics, open-webui…; Wazuh, OpenBao; VM `gpu-01` (ollama), LXC `dns-01` | Phase 2 | First data to protect: only once backup **and** restore are proven | to do |
 | **4. Public cluster** | VM `k3s-pub-01` (dmz), 80/443 forwarding, crowdsec, published apps | Phases 2 and 3 (monitoring in place) | Exposed to the Internet: last, once everything is monitored and backed up | to do |
 | **5. Cloud (optional)** | `k3s-cloud-01` (disaster recovery) | Prerequisites, phase 0 (or off-site S3) | Only if needed | to do |
 
@@ -212,6 +212,8 @@ off-site S3 works.
 | Migrate from pve-01 to k3s: homepage, gatus, grafana/victoriametrics, open-webui | ⬜ |
 | Move ollama (VM `gpu-01`, dedicated GPU) and blocky (LXC `dns-01`) out of the cluster | ⬜ |
 | Move to OpenEBS ZFS LocalPV before the important stateful apps | ⬜ |
+| Wazuh (SIEM): manager, indexer and dashboard in the private cluster, agents on the NixOS hosts and the Proxmox nodes (see Security) | ⬜ |
+| OpenBao (free fork of Vault) + External Secrets Operator: dynamic secrets, after CloudNativePG (see Security) | ⬜ |
 
 Completion criterion: each stateful app has a tested VolSync backup.
 
@@ -808,6 +810,9 @@ Target: a `just rebuild <cluster>` recipe chaining steps 2 to 4 (`tofu apply` in
 - **Cluster**: Pod Security Standards (`baseline` enforced, `restricted` as a warning), NetworkPolicies, non-root
   `securityContext` in the Helm values. The k3s API and SSH are only reachable from the admin workstation.
 - **Public cluster**: crowdsec, rate limiting, Renovate updates with priority.
+- **Detection**: **Wazuh** (SIEM): logs, file integrity, vulnerabilities and configuration audit of the hosts, through
+  an agent on each NixOS host and Proxmox node. Stateful and heavy (the indexer is OpenSearch, a few GB of RAM):
+  in phase 3, once the PVC backups are proven. The trivy and kubescape scans stay for the manifests and images.
 - **SSO**: authentik (or equivalent) as forward-auth on the ingress for the apps without their own authentication.
 
 ## Files involved
