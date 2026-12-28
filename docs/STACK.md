@@ -220,7 +220,8 @@ on a rebuilt cluster.
 > First application deployed: it-tools (no data,
 > [kubernetes/apps/base/it-tools](../kubernetes/apps/base/it-tools/helmrelease.yaml)).
 > Name published by `homelab.features.k3s.apps`, HTTPS by the wildcard
-> certificate (step 6). Still to do: Renovate.
+> certificate (step 6). Updates: Renovate (`renovate.json5`,
+> `just renovate-check`, [FLUX.md](./FLUX.md) « Updates »).
 
 **Result**: an application deployed by Flux, updated by Renovate (one PR per
 version), shown in the [list of features](./all-features.md).

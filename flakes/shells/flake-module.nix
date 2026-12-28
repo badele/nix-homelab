@@ -95,6 +95,7 @@
           kubernetes-helm # scripts/k8s_render.py (just k8s-scan)
           trivy # security scans (just k8s-scan)
           kubescape # posture scans (just k8s-kubescape)
+          renovate # just renovate-check (renovate.json5)
 
           # Certificate
           step-cli
