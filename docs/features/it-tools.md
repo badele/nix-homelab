@@ -17,15 +17,33 @@
       </tr>
       <tr>
         <th>Platform</th>
+        <td>k8s</td>
+      </tr>
+      <tr>
+        <th>Version</th>
+        <td>2026.11.22</td>
+      </tr>
+      <tr>
+        <th>Site link</th>
+        <td><a href="https://github.com/sharevb/it-tools">https://github.com/sharevb/it-tools</a></td>
+      </tr>
+      <tr>
+        <th>Source</th>
+        <td><a href="../../kubernetes/apps/base/it-tools">kubernetes/apps/base/it-tools</a></td>
+      </tr>
+    </tbody>
+  </table>
+  <h2 id="legacy-nixos-recipe">Legacy NixOS recipe</h2>
+  <p>This app replaces a NixOS recipe, kept for now as a fallback (<a href="/docs/FLUX.md#migrating-a-nixos-recipe">Migrating a NixOS recipe</a>).</p>
+  <table>
+    <tbody>
+      <tr>
+        <th>Platform</th>
         <td>podman</td>
       </tr>
       <tr>
         <th>Version</th>
         <td>2025.10.12</td>
-      </tr>
-      <tr>
-        <th>Site link</th>
-        <td><a href="https://github.com/sharevb/it-tools">https://github.com/sharevb/it-tools</a></td>
       </tr>
       <tr>
         <th>Source</th>

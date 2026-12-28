@@ -112,6 +112,17 @@ just doc-update
     </tr>
     <tr>
       <td align="center">
+        <img src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/cert-manager.png" width="48" height="48" alt="cert-manager"/>
+      </td>
+      <td>
+        <a href="https://cert-manager.io">cert-manager</a>
+      </td>
+      <td>k8s</td>
+      <td></td>
+      <td>Certificates for the cluster (Let's Encrypt, DNS-01)</td>
+    </tr>
+    <tr>
+      <td align="center">
         <img src="https://cdn.jsdelivr.net/gh/simple-icons/simple-icons/icons/flux.svg" width="48" height="48" alt="Flux"/>
       </td>
       <td>
@@ -297,19 +308,8 @@ just doc-update
       <td>
         <a href="/docs/features/it-tools.md">it-tools 📚</a>
       </td>
-      <td>podman</td>
-      <td>2025.10.12</td>
-      <td>Collection of handy online tools for developers, with great UX</td>
-    </tr>
-    <tr>
-      <td align="center">
-        <img src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/it-tools.png" width="48" height="48" alt="it-tools (k8s)"/>
-      </td>
-      <td>
-        <a href="https://github.com/sharevb/it-tools">it-tools (k8s)</a>
-      </td>
       <td>k8s</td>
-      <td>2025.10.12</td>
+      <td>2026.11.22</td>
       <td>Collection of handy online tools for developers, with great UX</td>
     </tr>
     <tr>
@@ -473,6 +473,35 @@ just doc-update
   </tbody>
 </table>
 
+
+---
+
+<h2 id="legacy-nixos-recipes">Legacy NixOS recipes</h2>
+<p>NixOS recipes replaced by an app of the k3s cluster (Flux), kept for now as a fallback (<a href="/docs/FLUX.md#migrating-a-nixos-recipe">Migrating a NixOS recipe</a>).</p>
+<table>
+  <thead>
+    <tr>
+      <th>Icon</th>
+      <th>Service Name</th>
+      <th>From</th>
+      <th>To</th>
+      <th>Migrated to</th>
+      <th>Source</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td align="center">
+        <img src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/it-tools.png" width="48" height="48" alt="it-tools"/>
+      </td>
+      <td><a href="/docs/features/it-tools.md#legacy-nixos-recipe">it-tools 📚</a></td>
+      <td>podman(2025.10.12)</td>
+      <td>k3s(2026.11.22)</td>
+      <td><a href="/kubernetes/apps/base/it-tools">kubernetes/apps/base/it-tools</a></td>
+      <td><a href="/modules/nixos/features/it-tools">modules/nixos/features/it-tools</a></td>
+    </tr>
+  </tbody>
+</table>
 
 ---
 
