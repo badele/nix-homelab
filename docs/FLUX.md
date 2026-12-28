@@ -94,8 +94,15 @@ of `main` (`main@sha1:…`).
 
 ### Applying a commit now
 
-Flux checks `main` every minute and reapplies every 5 to 10 minutes. To apply a
-merge immediately:
+Flux checks `main` every 5 minutes (`homelab.features.k3s.flux.interval`), and
+applies a new commit as soon as it is fetched. When is the next check, and
+does the cluster already run the last commit of GitHub:
+
+```bash
+just flux-next                # cluster k3s-priv-01 by default: just flux-next <machine>
+```
+
+To apply a merge immediately:
 
 ```bash
 flux reconcile kustomization flux-system --with-source   # fetch main, then apply the root

@@ -316,6 +316,51 @@ k3s-kubeconfig MACHINE:
     chmod 0600 "$out.tmp" && mv "$out.tmp" "$out"
     echo "$out written (cluster-admin, keep it private). Open a new shell, then: kubectl --context {{MACHINE}} get nodes"
 
+# When Flux fetches main next on cluster MACHINE, and whether it already runs the last commit of GitHub
+[group('k3s')]
+flux-next MACHINE="k3s-priv-01":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    for tool in kubectl jq git; do
+      command -v "$tool" >/dev/null || { echo "error: $tool not found, load the devshell (nix develop)" >&2; exit 1; }
+    done
+    k() { kubectl --context "{{MACHINE}}" -n flux-system "$@"; }
+    seconds() {  # Go duration of the interval: 30s, 5m, 1h
+      case "$1" in
+        *h) echo $(( ${1%h} * 3600 )) ;; *m) echo $(( ${1%m} * 60 )) ;; *s) echo "${1%s}" ;;
+        *) echo "error: interval $1 not supported" >&2; exit 1 ;;
+      esac
+    }
+    repo="$(k get gitrepository flux-system -o json)"
+    interval="$(jq -r .spec.interval <<<"$repo")"
+    branch="$(jq -r .spec.ref.branch <<<"$repo")"
+    revision="$(jq -r '.status.artifact.revision | sub(".*:"; "")' <<<"$repo")"
+    # Last fetch: a log line at each check of GitHub, with or without a new
+    # commit (status.artifact only changes on a new commit)
+    pod="$(k get pods -l app=source-controller --field-selector=status.phase=Running -o name | head -1)"
+    last="$(k logs "$pod" --since=24h \
+      | jq -rR 'fromjson? | select(.GitRepository.name? == "flux-system" and (.msg | test("no changes|stored artifact"))) | .ts' \
+      | tail -1)"
+    [ -n "$last" ] || { echo "error: no fetch of flux-system in the logs of $pod (24h)" >&2; exit 1; }
+    now="$(date +%s)"; last_s="$(date -d "$last" +%s)"
+    next_s=$(( last_s + $(seconds "$interval") ))
+    remote="$(git ls-remote "$(jq -r .spec.url <<<"$repo")" "refs/heads/$branch" | cut -f1)"
+    echo "GitRepository flux-system ($branch, every $interval)"
+    echo "  last fetch  $(date -d "@$last_s" +%T) ($(( now - last_s ))s ago)"
+    if [ "$next_s" -gt "$now" ]; then
+      echo "  next fetch  in $(( next_s - now ))s ($(date -d "@$next_s" +%T))"
+    else
+      echo "  next fetch  now (overdue by $(( now - next_s ))s)"
+    fi
+    echo "  cluster     ${revision:0:7}"
+    if [ "$remote" = "$revision" ]; then
+      echo "  GitHub      ${remote:0:7}  up to date"
+    else
+      echo "  GitHub      ${remote:0:7}  not fetched yet: wait, or flux reconcile source git flux-system"
+    fi
+    echo "Kustomizations (applied as soon as a new commit is fetched)"
+    k get kustomizations -o json | jq -r '.items[] | "  \(.metadata.name | . + " " * (14 - length)) \((.status.lastAppliedRevision // "-") | sub(".*:"; "") | .[0:7])  \([.status.conditions[]? | select(.type == "Ready") | .status][0] | if . == "True" then "Ready" else "not Ready" end)"'
+
 [doc('Security scan of a Flux app (kubernetes/*/base/APP): manifests as rendered (trivy config), then images (trivy image). Summary by default. ARGS, any order: a severity list (default HIGH,CRITICAL, images only), --detail (full report), other trivy image flags (--ignore-unfixed…)')]
 [group('k3s')]
 k8s-scan APP *ARGS:
