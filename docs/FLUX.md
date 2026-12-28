@@ -378,9 +378,6 @@ of the repo (`flux` manager only for now).
   (`minimumReleaseAge`). ghcr.io and quay.io do not give a publication date:
   these versions stay pending, listed in the « Dependency Dashboard » issue,
   where ticking one opens its PR.
-- **Activation** (once): install the Renovate GitHub App (Mend) on the
-  repository. It reads `renovate.json5`, so no onboarding PR, and opens the
-  Dependency Dashboard issue.
 - **Merge**: read the release notes in the PR, scan
   (`just k8s-scan <app>`, `just k8s-kubescape <app>` on the PR branch), merge:
   Flux deploys.
@@ -395,6 +392,35 @@ just renovate-check --detail   # also keeps the full JSON log of the run
 Each newer version is shown with its age and what Renovate would do: `ready`
 (PR now), `pending (n more days)`, or `no date, pending`. It reads the working
 tree: a change of `renovate.json5` is checked before it is committed.
+
+### Activation (once)
+
+1. Merge `renovate.json5` on `main` first: Renovate uses it and skips its
+   onboarding PR (« Configure Renovate »).
+2. <https://github.com/apps/renovate> → Install → **Only select repositories**:
+   `nix-homelab`.
+3. Mend Developer Platform (<https://developer.mend.io>), sign in with GitHub:
+   - product: **Renovate Only** (free; the security scans are trivy and
+     kubescape);
+   - mode: **Scan and Alert** (the default « Scan Only » is silent: no PR, no
+     Dependency Dashboard).
+4. Check: the repository page on developer.mend.io shows the logs and runs
+   Renovate on demand; the « Dependency Dashboard » issue lists the same
+   versions as `just renovate-check`. Issues must be enabled on the repository.
+
+### Security update
+
+Renovate skips the 14 days only for a known vulnerability of the current
+version (`vulnerabilityAlerts`: GitHub Dependabot alerts, OSV). These sources
+cover packages (npm, PyPI, Go…), not container images nor Helm charts: for
+`kubernetes/`, the trigger is manual.
+
+1. Detect: `just k8s-scan <app> --ignore-unfixed CRITICAL` lists the CVEs a
+   newer image fixes.
+2. Trigger: tick the pending version in the « Dependency Dashboard » issue,
+   Renovate opens its PR at once.
+3. Check: on the PR branch, `just k8s-scan <app>` shows the CVEs gone.
+4. Merge: Flux deploys.
 
 ## Security scan (trivy)
 

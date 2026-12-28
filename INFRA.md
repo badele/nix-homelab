@@ -195,7 +195,7 @@ redeploys it-tools without intervention.
 | Ingress: Traefik (k3s) | ✅ |
 | cert-manager: wildcard `*.ma-cabane.net` (Let's Encrypt, DNS-01 Hetzner), default certificate of Traefik ([docs/FLUX.md](docs/FLUX.md), « Certificates ») | 🔧 |
 | App names in blocky: `homelab.features.k3s.apps` (external-dns not needed for the private cluster) | ✅ |
-| Renovate: `renovate.json5` (Flux charts and images, 14 days minimum), `just renovate-check` ([docs/FLUX.md](docs/FLUX.md), « Updates »); still to do: install the GitHub App | 🔧 |
+| Renovate: `renovate.json5` (Flux charts and images, 14 days minimum), `just renovate-check`, GitHub App Mend ([docs/FLUX.md](docs/FLUX.md), « Updates ») | ✅ |
 | VolSync (restic → `backup-private`), CloudNativePG (Barman → Garage) | ⬜ |
 | Monitoring | ⬜ |
 | Restore test of a PVC and a database on a new cluster ([docs/K3S-BACKUP.md](docs/K3S-BACKUP.md)) | ⬜ |
