@@ -816,7 +816,8 @@ nixos-rotate-machine-key MACHINE:
     umask 077
     key="$(mktemp -p /dev/shm age-key.XXXXXX)"
     trap 'rm -f "$key"' EXIT
-    age-keygen -o "$key" 2>/dev/null # age >= 1.4: post-quantum by default
+    # age >= 1.4: post-quantum by default. Not -o: it refuses the file made by mktemp
+    age-keygen > "$key" 2>/dev/null || { echo "error: age-keygen failed" >&2; exit 1; }
     pub="$(age-keygen -y "$key")"
     case "$pub" in
       age1pq1*) ;;
