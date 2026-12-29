@@ -1,4 +1,9 @@
 # Root on ZFS across all disks, with one boot partition per disk.
+#
+# s3-01: rendered from templates/disko/zfs-root-mirrored-esp, then changed by
+# hand for the disk encryption (./disk-encryption.nix): everything under
+# rpool/crypt is encrypted (root, /var/lib, /home), /nix and the Garage blocks
+# are not (public / already encrypted by the clients).
 # Hybrid boot: legacy BIOS (e.g. MicroServer N40L) and UEFI.
 #
 # Layout depends on the number of disks given in wwn-0x5000c500793393e0 wwn-0x5000c500c8683834 (space separated):
@@ -17,10 +22,16 @@
 # Required in machines/<MACHINE>/configuration.nix:
 #   networking.hostId = "xxxxxxxx"; # 8 hex chars, unique per machine
 {
+  config,
   lib,
   ...
 }:
 let
+  # Passphrase given to disko by clan during the install only (neededFor =
+  # "partitioning", /run/partitioning-secrets); the dataset then asks for it
+  # (keylocation=prompt), Clevis + Tang answers at boot.
+  passphraseFile = config.clan.core.vars.generators.zfs-crypt.files.passphrase.path;
+
   diskIds = lib.filter (id: id != "") (lib.splitString " " "wwn-0x5000c500793393e0 wwn-0x5000c500c8683834");
   nbDisks = builtins.length diskIds;
 
@@ -138,15 +149,10 @@ in
       };
 
       datasets = {
-        # System: rebuilt from git, no backup needed
+        # System: rebuilt from git, public, no backup needed
         "local" = {
           type = "zfs_fs";
           options.mountpoint = "none";
-        };
-        "local/root" = {
-          type = "zfs_fs";
-          mountpoint = "/";
-          options.mountpoint = "legacy";
         };
         "local/nix" = {
           type = "zfs_fs";
@@ -154,19 +160,41 @@ in
           options.mountpoint = "legacy";
         };
 
-        # State worth keeping: snapshot / back up these
-        "safe" = {
+        # Encryption root: one key for everything below, unlocked in the
+        # initrd before / is mounted (machine age key, Garage metadata,
+        # TLS key, SSH host keys, logs)
+        "crypt" = {
           type = "zfs_fs";
-          options.mountpoint = "none";
+          options = {
+            mountpoint = "none";
+            encryption = "aes-256-gcm";
+            keyformat = "passphrase";
+            keylocation = "file://${passphraseFile}";
+          };
+          postCreateHook = "zfs set keylocation=prompt rpool/crypt";
         };
-        "safe/home" = {
+        "crypt/root" = {
+          type = "zfs_fs";
+          mountpoint = "/";
+          options.mountpoint = "legacy";
+        };
+        "crypt/var-lib" = {
+          type = "zfs_fs";
+          mountpoint = "/var/lib";
+          options.mountpoint = "legacy";
+        };
+        "crypt/home" = {
           type = "zfs_fs";
           mountpoint = "/home";
           options.mountpoint = "legacy";
         };
-        "safe/var-lib" = {
+
+        # Garage blocks, not encrypted: the clients encrypt their data (restic),
+        # and the N40L has no AES-NI (~25 MB/s with ZFS encryption).
+        # docs/features/garage.md
+        "garage-data" = {
           type = "zfs_fs";
-          mountpoint = "/var/lib";
+          mountpoint = "/var/lib/garage/data";
           options.mountpoint = "legacy";
         };
 

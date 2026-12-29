@@ -329,6 +329,35 @@ in
         };
       };
 
+      # Static user instead of the module's DynamicUser: with DynamicUser,
+      # /var/lib/garage is a symlink to /var/lib/private/garage and dataDir
+      # cannot be a mount point (s3-01: unencrypted dataset for the blocks,
+      # under the encrypted /var/lib).
+      users.users.${appName} = {
+        isSystemUser = true;
+        group = appName;
+      };
+      users.groups.${appName} = { };
+      systemd.services.garage = {
+        unitConfig.RequiresMountsFor = [
+          cfg.dataDir
+          cfg.metadataDir
+        ];
+        serviceConfig = {
+          DynamicUser = false;
+          User = appName;
+          Group = appName;
+        };
+      };
+      # Owner of the mount point roots as well
+      systemd.tmpfiles.settings.${appName} = genAttrs [ cfg.dataDir cfg.metadataDir ] (_: {
+        d = {
+          user = appName;
+          group = appName;
+          mode = "0700";
+        };
+      });
+
       systemd.services.garage-init = {
         description = "Garage layout, keys and buckets";
         after = [ "garage.service" ];
@@ -338,7 +367,7 @@ in
         serviceConfig = {
           Type = "oneshot";
           RemainAfterExit = true;
-          # root: the CLI reads the node key in metadata_dir (/var/lib/private)
+          # root: the CLI reads the node key in metadata_dir
           EnvironmentFile = config.services.garage.environmentFile;
           LoadCredential = concatMap (name: [
             "${name}-id:${config.clan.core.vars.generators.${keyGenerator name}.files.access-key-id.path}"
