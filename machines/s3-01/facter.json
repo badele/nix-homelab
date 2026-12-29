@@ -2,6 +2,9 @@
   "version": 1,
   "system": "x86_64-linux",
   "virtualisation": "none",
+  "uefi": {
+    "supported": false
+  },
   "hardware": {
     "bios": {
       "apm_info": {
@@ -65,7 +68,6 @@
           "command": 0,
           "header_type": 0,
           "secondary_bus": 0,
-          "irq": 0,
           "prog_if": 0
         },
         "driver": "k10temp",
@@ -121,7 +123,6 @@
           "command": 0,
           "header_type": 0,
           "secondary_bus": 0,
-          "irq": 0,
           "prog_if": 0
         },
         "module_alias": "pci:v00001022d00001201sv00000000sd00000000bc06sc00i00"
@@ -181,7 +182,6 @@
           "command": 263,
           "header_type": 1,
           "secondary_bus": 1,
-          "irq": 0,
           "prog_if": 0
         },
         "module_alias": "pci:v0000103Cd00009602sv0000103Csd00001609bc06sc04i00"
@@ -241,7 +241,6 @@
           "command": 15,
           "header_type": 0,
           "secondary_bus": 0,
-          "irq": 0,
           "prog_if": 0
         },
         "module_alias": "pci:v00001002d0000439Dsv0000103Csd00001609bc06sc01i00"
@@ -297,7 +296,6 @@
           "command": 6,
           "header_type": 0,
           "secondary_bus": 0,
-          "irq": 0,
           "prog_if": 0
         },
         "module_alias": "pci:v00001022d00009601sv0000103Csd00001609bc06sc00i00"
@@ -345,7 +343,6 @@
           "command": 0,
           "header_type": 0,
           "secondary_bus": 0,
-          "irq": 0,
           "prog_if": 0
         },
         "module_alias": "pci:v00001022d00001204sv00000000sd00000000bc06sc00i00"
@@ -393,7 +390,6 @@
           "command": 0,
           "header_type": 0,
           "secondary_bus": 0,
-          "irq": 0,
           "prog_if": 0
         },
         "module_alias": "pci:v00001022d00001202sv00000000sd00000000bc06sc00i00"
@@ -449,20 +445,11 @@
         "model": "AMD PCI bridge",
         "sysfs_id": "/devices/pci0000:00/0000:00:06.0",
         "sysfs_bus_id": "0000:00:06.0",
-        "resources": [
-          {
-            "type": "irq",
-            "base": 24,
-            "triggered": 0,
-            "enabled": true
-          }
-        ],
         "detail": {
           "function": 0,
           "command": 1286,
           "header_type": 1,
           "secondary_bus": 2,
-          "irq": 24,
           "prog_if": 0
         },
         "driver": "pcieport",
@@ -518,7 +505,6 @@
           "command": 0,
           "header_type": 0,
           "secondary_bus": 0,
-          "irq": 0,
           "prog_if": 0
         },
         "module_alias": "pci:v00001022d00001200sv00000000sd00000000bc06sc00i00"
@@ -572,10 +558,9 @@
         "sysfs_bus_id": "0000:00:14.4",
         "detail": {
           "function": 4,
-          "command": 261,
+          "command": 257,
           "header_type": 1,
           "secondary_bus": 3,
-          "irq": 0,
           "prog_if": 1
         },
         "module_alias": "pci:v00001002d00004384sv00000000sd00000000bc06sc04i01"
@@ -585,6 +570,7 @@
       {
         "architecture": "x86_64",
         "vendor_name": "AuthenticAMD",
+        "model_name": "AMD Turion(tm) II Neo N40L Dual-Core Processor",
         "family": 16,
         "model": 6,
         "stepping": 3,
@@ -671,14 +657,15 @@
           "100mhzsteps",
           "hwpstate"
         ],
-        "bogo": 2995.15,
+        "bogo": 2994,
         "cache": 1024,
         "units": 2,
+        "page_size": 4096,
         "physical_id": 0,
         "siblings": 2,
         "cores": 2,
-        "fpu": true,
-        "fpu_exception": true,
+        "fpu": false,
+        "fpu_exception": false,
         "cpuid_level": 5,
         "write_protect": false,
         "tlb_size": 1024,
@@ -691,6 +678,83 @@
       }
     ],
     "disk": [
+      {
+        "index": 27,
+        "attached_to": 25,
+        "class_list": [
+          "disk",
+          "ide",
+          "block_device"
+        ],
+        "bus_type": {
+          "hex": "0085",
+          "name": "IDE",
+          "value": 133
+        },
+        "slot": {
+          "bus": 4,
+          "number": 0
+        },
+        "base_class": {
+          "hex": "0106",
+          "name": "Mass Storage Device",
+          "value": 262
+        },
+        "sub_class": {
+          "hex": "0000",
+          "name": "Disk",
+          "value": 0
+        },
+        "device": {
+          "hex": "0000",
+          "name": "ST2000DM008-2FR1",
+          "value": 0
+        },
+        "revision": {
+          "hex": "0000",
+          "name": "0001",
+          "value": 0
+        },
+        "serial": "ZFL2ZVTC",
+        "model": "ST2000DM008-2FR1",
+        "sysfs_id": "/class/block/sdb",
+        "sysfs_bus_id": "4:0:0:0",
+        "sysfs_device_link": "/devices/pci0000:00/0000:00:11.0/ata5/host4/target4:0:0/4:0:0:0",
+        "unix_device_names": [
+          "/dev/disk/by-id/ata-ST2000DM008-2FR102_ZFL2ZVTC",
+          "/dev/disk/by-id/wwn-0x5000c500c8683834",
+          "/dev/disk/by-path/pci-0000:00:11.0-ata-3",
+          "/dev/disk/by-path/pci-0000:00:11.0-ata-3.0",
+          "/dev/sdb"
+        ],
+        "rom_id": "0x80",
+        "resources": [
+          {
+            "type": "disk_geo",
+            "cylinders": 243201,
+            "heads": 255,
+            "sectors": 63,
+            "size": "0x0",
+            "geo_type": "logical"
+          },
+          {
+            "type": "size",
+            "unit": "sectors",
+            "value_1": 3907029168,
+            "value_2": 512
+          }
+        ],
+        "driver": "ahci",
+        "driver_module": "ahci",
+        "drivers": [
+          "ahci",
+          "sd"
+        ],
+        "driver_modules": [
+          "ahci",
+          "sd_mod"
+        ]
+      },
       {
         "index": 28,
         "attached_to": 25,
@@ -720,187 +784,6 @@
         },
         "device": {
           "hex": "0000",
-          "name": "ST2000DM008-2FR1",
-          "value": 0
-        },
-        "revision": {
-          "hex": "0000",
-          "name": "0001",
-          "value": 0
-        },
-        "serial": "ZFL2ZVTC",
-        "model": "ST2000DM008-2FR1",
-        "sysfs_id": "/class/block/sdb",
-        "sysfs_bus_id": "2:0:0:0",
-        "sysfs_device_link": "/devices/pci0000:00/0000:00:11.0/ata3/host2/target2:0:0/2:0:0:0",
-        "unix_device_name": "/dev/sdb",
-        "unix_device_number": {
-          "type": 98,
-          "major": 8,
-          "minor": 16,
-          "range": 16
-        },
-        "unix_device_names": [
-          "/dev/disk/by-id/ata-ST2000DM008-2FR102_ZFL2ZVTC",
-          "/dev/disk/by-id/wwn-0x5000c500c8683834",
-          "/dev/disk/by-path/pci-0000:00:11.0-ata-3",
-          "/dev/disk/by-path/pci-0000:00:11.0-ata-3.0",
-          "/dev/sdb"
-        ],
-        "resources": [
-          {
-            "type": "disk_geo",
-            "cylinders": 243201,
-            "heads": 255,
-            "sectors": 63,
-            "size": "0x0",
-            "geo_type": "logical"
-          },
-          {
-            "type": "size",
-            "unit": "sectors",
-            "value_1": 3907029168,
-            "value_2": 512
-          }
-        ],
-        "driver": "ahci",
-        "driver_module": "ahci",
-        "drivers": [
-          "ahci",
-          "sd"
-        ],
-        "driver_modules": [
-          "ahci",
-          "sd_mod"
-        ]
-      },
-      {
-        "index": 29,
-        "attached_to": 16,
-        "class_list": [
-          "disk",
-          "usb",
-          "scsi",
-          "block_device"
-        ],
-        "bus_type": {
-          "hex": "0084",
-          "name": "SCSI",
-          "value": 132
-        },
-        "slot": {
-          "bus": 6,
-          "number": 0
-        },
-        "base_class": {
-          "hex": "0106",
-          "name": "Mass Storage Device",
-          "value": 262
-        },
-        "sub_class": {
-          "hex": "0000",
-          "name": "Disk",
-          "value": 0
-        },
-        "vendor": {
-          "hex": "24a9",
-          "value": 9385
-        },
-        "device": {
-          "hex": "205a",
-          "name": "PHILIPS USB",
-          "value": 8282
-        },
-        "serial": "0000000005",
-        "model": "PHILIPS USB",
-        "sysfs_id": "/class/block/sdc",
-        "sysfs_bus_id": "6:0:0:0",
-        "sysfs_device_link": "/devices/pci0000:00/0000:00:12.2/usb1/1-3/1-3:1.0/host6/target6:0:0/6:0:0:0",
-        "unix_device_name": "/dev/sdc",
-        "unix_device_number": {
-          "type": 98,
-          "major": 8,
-          "minor": 32,
-          "range": 16
-        },
-        "unix_device_names": [
-          "/dev/disk/by-id/usb-_PHILIPS_USB_48333095-0:0",
-          "/dev/disk/by-path/pci-0000:00:12.2-usb-0:3:1.0-scsi-0:0:0:0",
-          "/dev/disk/by-path/pci-0000:00:12.2-usbv2-0:3:1.0-scsi-0:0:0:0",
-          "/dev/sdc"
-        ],
-        "unix_device_name2": "/dev/sg2",
-        "unix_device_number2": {
-          "type": 99,
-          "major": 21,
-          "minor": 2,
-          "range": 1
-        },
-        "resources": [
-          {
-            "type": "baud",
-            "speed": 480000000,
-            "bits": 0,
-            "stop_bits": 0,
-            "parity": 0,
-            "handshake": 0
-          },
-          {
-            "type": "disk_geo",
-            "cylinders": 30000,
-            "heads": 64,
-            "sectors": 32,
-            "size": "0x0",
-            "geo_type": "logical"
-          },
-          {
-            "type": "size",
-            "unit": "sectors",
-            "value_1": 61440000,
-            "value_2": 512
-          }
-        ],
-        "driver": "usb-storage",
-        "driver_module": "usb_storage",
-        "drivers": [
-          "sd",
-          "usb-storage"
-        ],
-        "driver_modules": [
-          "sd_mod",
-          "usb_storage"
-        ],
-        "module_alias": "usb:v24A9p205Ad0200dc00dsc00dp00ic08isc06ip50in00"
-      },
-      {
-        "index": 30,
-        "attached_to": 25,
-        "class_list": [
-          "disk",
-          "ide",
-          "block_device"
-        ],
-        "bus_type": {
-          "hex": "0085",
-          "name": "IDE",
-          "value": 133
-        },
-        "slot": {
-          "bus": 0,
-          "number": 0
-        },
-        "base_class": {
-          "hex": "0106",
-          "name": "Mass Storage Device",
-          "value": 262
-        },
-        "sub_class": {
-          "hex": "0000",
-          "name": "Disk",
-          "value": 0
-        },
-        "device": {
-          "hex": "0000",
           "name": "ST2000DM001-1ER1",
           "value": 0
         },
@@ -912,15 +795,8 @@
         "serial": "Z4Z0ND3J",
         "model": "ST2000DM001-1ER1",
         "sysfs_id": "/class/block/sda",
-        "sysfs_bus_id": "0:0:0:0",
-        "sysfs_device_link": "/devices/pci0000:00/0000:00:11.0/ata1/host0/target0:0:0/0:0:0:0",
-        "unix_device_name": "/dev/sda",
-        "unix_device_number": {
-          "type": 98,
-          "major": 8,
-          "minor": 0,
-          "range": 16
-        },
+        "sysfs_bus_id": "2:0:0:0",
+        "sysfs_device_link": "/devices/pci0000:00/0000:00:11.0/ata3/host2/target2:0:0/2:0:0:0",
         "unix_device_names": [
           "/dev/disk/by-id/ata-ST2000DM001-1ER164_Z4Z0ND3J",
           "/dev/disk/by-id/wwn-0x5000c500793393e0",
@@ -928,6 +804,7 @@
           "/dev/disk/by-path/pci-0000:00:11.0-ata-1.0",
           "/dev/sda"
         ],
+        "rom_id": "0x81",
         "resources": [
           {
             "type": "disk_geo",
@@ -1015,68 +892,21 @@
             "range": 256,
             "enabled": true,
             "access": "read_write"
-          },
-          {
-            "type": "irq",
-            "base": 18,
-            "triggered": 0,
-            "enabled": true
-          },
-          {
-            "type": "mem",
-            "base": 4026531840,
-            "range": 134217728,
-            "enabled": true,
-            "access": "read_only",
-            "prefetch": "no"
-          },
-          {
-            "type": "mem",
-            "base": 4268752896,
-            "range": 1048576,
-            "enabled": true,
-            "access": "read_write",
-            "prefetch": "no"
-          },
-          {
-            "type": "mem",
-            "base": 4270784512,
-            "range": 65536,
-            "enabled": true,
-            "access": "read_write",
-            "prefetch": "no"
-          },
-          {
-            "type": "mem",
-            "base": 786432,
-            "range": 131072,
-            "enabled": false,
-            "access": "read_write",
-            "prefetch": "no"
           }
         ],
         "detail": {
           "function": 0,
-          "command": 263,
+          "command": 259,
           "header_type": 0,
           "secondary_bus": 0,
-          "irq": 18,
           "prog_if": 0
         },
-        "driver": "radeon",
-        "driver_module": "radeon",
-        "drivers": [
-          "radeon"
-        ],
-        "driver_modules": [
-          "radeon"
-        ],
         "module_alias": "pci:v00001002d00009712sv0000103Csd00001609bc03sc00i00"
       }
     ],
     "hub": [
       {
-        "index": 31,
+        "index": 29,
         "attached_to": 14,
         "class_list": [
           "usb",
@@ -1098,7 +928,7 @@
         },
         "vendor": {
           "hex": "1d6b",
-          "name": "Linux 6.15.4 ohci_hcd",
+          "name": "Linux 7.3.10 ohci_hcd",
           "value": 7531
         },
         "device": {
@@ -1108,11 +938,11 @@
         },
         "revision": {
           "hex": "0000",
-          "name": "6.15",
+          "name": "7.03",
           "value": 0
         },
         "serial": "0000:00:16.0",
-        "model": "Linux 6.15.4 ohci_hcd OHCI PCI host controller",
+        "model": "Linux 7.3.10 ohci_hcd OHCI PCI host controller",
         "sysfs_id": "/devices/pci0000:00/0000:00:16.0/usb6/6-0:1.0",
         "sysfs_bus_id": "6-0:1.0",
         "resources": [
@@ -1160,10 +990,10 @@
         "driver_modules": [
           "usbcore"
         ],
-        "module_alias": "usb:v1D6Bp0001d0615dc09dsc00dp00ic09isc00ip00in00"
+        "module_alias": "usb:v1D6Bp0001d0703dc09dsc00dp00ic09isc00ip00in00"
       },
       {
-        "index": 32,
+        "index": 30,
         "attached_to": 11,
         "class_list": [
           "usb",
@@ -1185,7 +1015,7 @@
         },
         "vendor": {
           "hex": "1d6b",
-          "name": "Linux 6.15.4 ehci_hcd",
+          "name": "Linux 7.3.10 ehci_hcd",
           "value": 7531
         },
         "device": {
@@ -1195,11 +1025,11 @@
         },
         "revision": {
           "hex": "0000",
-          "name": "6.15",
+          "name": "7.03",
           "value": 0
         },
         "serial": "0000:00:16.2",
-        "model": "Linux 6.15.4 ehci_hcd EHCI Host Controller",
+        "model": "Linux 7.3.10 ehci_hcd EHCI Host Controller",
         "sysfs_id": "/devices/pci0000:00/0000:00:16.2/usb3/3-0:1.0",
         "sysfs_bus_id": "3-0:1.0",
         "resources": [
@@ -1247,10 +1077,10 @@
         "driver_modules": [
           "usbcore"
         ],
-        "module_alias": "usb:v1D6Bp0002d0615dc09dsc00dp00ic09isc00ip00in00"
+        "module_alias": "usb:v1D6Bp0002d0703dc09dsc00dp00ic09isc00ip00in00"
       },
       {
-        "index": 34,
+        "index": 31,
         "attached_to": 19,
         "class_list": [
           "usb",
@@ -1272,7 +1102,7 @@
         },
         "vendor": {
           "hex": "1d6b",
-          "name": "Linux 6.15.4 ohci_hcd",
+          "name": "Linux 7.3.10 ohci_hcd",
           "value": 7531
         },
         "device": {
@@ -1282,11 +1112,11 @@
         },
         "revision": {
           "hex": "0000",
-          "name": "6.15",
+          "name": "7.03",
           "value": 0
         },
         "serial": "0000:00:12.0",
-        "model": "Linux 6.15.4 ohci_hcd OHCI PCI host controller",
+        "model": "Linux 7.3.10 ohci_hcd OHCI PCI host controller",
         "sysfs_id": "/devices/pci0000:00/0000:00:12.0/usb4/4-0:1.0",
         "sysfs_bus_id": "4-0:1.0",
         "resources": [
@@ -1334,10 +1164,10 @@
         "driver_modules": [
           "usbcore"
         ],
-        "module_alias": "usb:v1D6Bp0001d0615dc09dsc00dp00ic09isc00ip00in00"
+        "module_alias": "usb:v1D6Bp0001d0703dc09dsc00dp00ic09isc00ip00in00"
       },
       {
-        "index": 35,
+        "index": 32,
         "attached_to": 16,
         "class_list": [
           "usb",
@@ -1359,7 +1189,7 @@
         },
         "vendor": {
           "hex": "1d6b",
-          "name": "Linux 6.15.4 ehci_hcd",
+          "name": "Linux 7.3.10 ehci_hcd",
           "value": 7531
         },
         "device": {
@@ -1369,11 +1199,11 @@
         },
         "revision": {
           "hex": "0000",
-          "name": "6.15",
+          "name": "7.03",
           "value": 0
         },
         "serial": "0000:00:12.2",
-        "model": "Linux 6.15.4 ehci_hcd EHCI Host Controller",
+        "model": "Linux 7.3.10 ehci_hcd EHCI Host Controller",
         "sysfs_id": "/devices/pci0000:00/0000:00:12.2/usb1/1-0:1.0",
         "sysfs_bus_id": "1-0:1.0",
         "resources": [
@@ -1421,10 +1251,10 @@
         "driver_modules": [
           "usbcore"
         ],
-        "module_alias": "usb:v1D6Bp0002d0615dc09dsc00dp00ic09isc00ip00in00"
+        "module_alias": "usb:v1D6Bp0002d0703dc09dsc00dp00ic09isc00ip00in00"
       },
       {
-        "index": 36,
+        "index": 33,
         "attached_to": 12,
         "class_list": [
           "usb",
@@ -1446,7 +1276,7 @@
         },
         "vendor": {
           "hex": "1d6b",
-          "name": "Linux 6.15.4 ohci_hcd",
+          "name": "Linux 7.3.10 ohci_hcd",
           "value": 7531
         },
         "device": {
@@ -1456,11 +1286,11 @@
         },
         "revision": {
           "hex": "0000",
-          "name": "6.15",
+          "name": "7.03",
           "value": 0
         },
         "serial": "0000:00:13.0",
-        "model": "Linux 6.15.4 ohci_hcd OHCI PCI host controller",
+        "model": "Linux 7.3.10 ohci_hcd OHCI PCI host controller",
         "sysfs_id": "/devices/pci0000:00/0000:00:13.0/usb5/5-0:1.0",
         "sysfs_bus_id": "5-0:1.0",
         "resources": [
@@ -1508,10 +1338,10 @@
         "driver_modules": [
           "usbcore"
         ],
-        "module_alias": "usb:v1D6Bp0001d0615dc09dsc00dp00ic09isc00ip00in00"
+        "module_alias": "usb:v1D6Bp0001d0703dc09dsc00dp00ic09isc00ip00in00"
       },
       {
-        "index": 37,
+        "index": 34,
         "attached_to": 7,
         "class_list": [
           "usb",
@@ -1533,7 +1363,7 @@
         },
         "vendor": {
           "hex": "1d6b",
-          "name": "Linux 6.15.4 ehci_hcd",
+          "name": "Linux 7.3.10 ehci_hcd",
           "value": 7531
         },
         "device": {
@@ -1543,11 +1373,11 @@
         },
         "revision": {
           "hex": "0000",
-          "name": "6.15",
+          "name": "7.03",
           "value": 0
         },
         "serial": "0000:00:13.2",
-        "model": "Linux 6.15.4 ehci_hcd EHCI Host Controller",
+        "model": "Linux 7.3.10 ehci_hcd EHCI Host Controller",
         "sysfs_id": "/devices/pci0000:00/0000:00:13.2/usb2/2-0:1.0",
         "sysfs_bus_id": "2-0:1.0",
         "resources": [
@@ -1595,7 +1425,7 @@
         "driver_modules": [
           "usbcore"
         ],
-        "module_alias": "usb:v1D6Bp0002d0615dc09dsc00dp00ic09isc00ip00in00"
+        "module_alias": "usb:v1D6Bp0002d0703dc09dsc00dp00ic09isc00ip00in00"
       }
     ],
     "memory": [
@@ -1618,238 +1448,10 @@
         "model": "Main Memory",
         "resources": [
           {
-            "type": "mem",
-            "base": 0,
-            "range": 8197115904,
-            "enabled": true,
-            "access": "read_write",
-            "prefetch": "unknown"
-          },
-          {
             "type": "phys_mem",
             "range": 8053063680
           }
         ]
-      }
-    ],
-    "monitor": [
-      {
-        "index": 27,
-        "attached_to": 24,
-        "class_list": [
-          "monitor"
-        ],
-        "base_class": {
-          "hex": "0100",
-          "name": "Monitor",
-          "value": 256
-        },
-        "vendor": {
-          "hex": "2264",
-          "value": 8804
-        },
-        "device": {
-          "hex": "00bf",
-          "name": "Hanns.G HX191",
-          "value": 191
-        },
-        "serial": "637GR3JY02379",
-        "model": "Hanns.G HX191",
-        "resources": [
-          {
-            "type": "monitor",
-            "width": 1024,
-            "height": 768,
-            "vertical_frequency": 60,
-            "interlaced": false
-          },
-          {
-            "type": "monitor",
-            "width": 1024,
-            "height": 768,
-            "vertical_frequency": 70,
-            "interlaced": false
-          },
-          {
-            "type": "monitor",
-            "width": 1024,
-            "height": 768,
-            "vertical_frequency": 75,
-            "interlaced": false
-          },
-          {
-            "type": "monitor",
-            "width": 1152,
-            "height": 864,
-            "vertical_frequency": 75,
-            "interlaced": false
-          },
-          {
-            "type": "monitor",
-            "width": 1280,
-            "height": 1024,
-            "vertical_frequency": 60,
-            "interlaced": false
-          },
-          {
-            "type": "monitor",
-            "width": 1280,
-            "height": 1024,
-            "vertical_frequency": 75,
-            "interlaced": false
-          },
-          {
-            "type": "monitor",
-            "width": 1280,
-            "height": 720,
-            "vertical_frequency": 60,
-            "interlaced": false
-          },
-          {
-            "type": "monitor",
-            "width": 1280,
-            "height": 960,
-            "vertical_frequency": 60,
-            "interlaced": false
-          },
-          {
-            "type": "monitor",
-            "width": 640,
-            "height": 480,
-            "vertical_frequency": 60,
-            "interlaced": false
-          },
-          {
-            "type": "monitor",
-            "width": 640,
-            "height": 480,
-            "vertical_frequency": 67,
-            "interlaced": false
-          },
-          {
-            "type": "monitor",
-            "width": 640,
-            "height": 480,
-            "vertical_frequency": 72,
-            "interlaced": false
-          },
-          {
-            "type": "monitor",
-            "width": 640,
-            "height": 480,
-            "vertical_frequency": 75,
-            "interlaced": false
-          },
-          {
-            "type": "monitor",
-            "width": 720,
-            "height": 400,
-            "vertical_frequency": 70,
-            "interlaced": false
-          },
-          {
-            "type": "monitor",
-            "width": 800,
-            "height": 600,
-            "vertical_frequency": 56,
-            "interlaced": false
-          },
-          {
-            "type": "monitor",
-            "width": 800,
-            "height": 600,
-            "vertical_frequency": 60,
-            "interlaced": false
-          },
-          {
-            "type": "monitor",
-            "width": 800,
-            "height": 600,
-            "vertical_frequency": 72,
-            "interlaced": false
-          },
-          {
-            "type": "monitor",
-            "width": 800,
-            "height": 600,
-            "vertical_frequency": 75,
-            "interlaced": false
-          },
-          {
-            "type": "monitor",
-            "width": 832,
-            "height": 624,
-            "vertical_frequency": 75,
-            "interlaced": false
-          },
-          {
-            "type": "size",
-            "unit": "mm",
-            "value_1": 376,
-            "value_2": 301
-          }
-        ],
-        "detail": {
-          "manufacture_year": 2006,
-          "manufacture_week": 37,
-          "vertical_sync": {
-            "min": 56,
-            "max": 75
-          },
-          "horizontal_sync": {
-            "min": 30,
-            "max": 80
-          },
-          "horizontal_sync_timings": {
-            "disp": 1280,
-            "sync_start": 1328,
-            "sync_end": 1440,
-            "total": 1688
-          },
-          "vertical_sync_timings": {
-            "disp": 1024,
-            "sync_start": 1025,
-            "sync_end": 1028,
-            "total": 1066
-          },
-          "clock": 108000,
-          "width": 1280,
-          "height": 1024,
-          "width_millimetres": 376,
-          "height_millimetres": 301,
-          "horizontal_flag": 43,
-          "vertical_flag": 43,
-          "vendor": "",
-          "name": "Hanns.G HX191"
-        },
-        "driver_info": {
-          "type": "display",
-          "width": 1280,
-          "height": 1024,
-          "vertical_sync": {
-            "min": 56,
-            "max": 75
-          },
-          "horizontal_sync": {
-            "min": 30,
-            "max": 80
-          },
-          "bandwidth": 0,
-          "horizontal_sync_timings": {
-            "disp": 1280,
-            "sync_start": 1328,
-            "sync_end": 1440,
-            "total": 1688
-          },
-          "vertical_sync_timings": {
-            "disp": 1024,
-            "sync_start": 1025,
-            "sync_end": 1028,
-            "total": 1066
-          },
-          "horizontal_flag": 43,
-          "vertical_flag": 43
-        }
       }
     ],
     "network_controller": [
@@ -1903,7 +1505,6 @@
         "model": "Broadcom Ethernet controller",
         "sysfs_id": "/devices/pci0000:00/0000:00:06.0/0000:02:00.0",
         "sysfs_bus_id": "0000:02:00.0",
-        "unix_device_name": "enp2s0",
         "unix_device_names": [
           "enp2s0"
         ],
@@ -1911,20 +1512,6 @@
           {
             "type": "hwaddr",
             "address": 101
-          },
-          {
-            "type": "irq",
-            "base": 26,
-            "triggered": 0,
-            "enabled": true
-          },
-          {
-            "type": "mem",
-            "base": 4271833088,
-            "range": 65536,
-            "enabled": true,
-            "access": "read_write",
-            "prefetch": "no"
           },
           {
             "type": "phwaddr",
@@ -1936,7 +1523,6 @@
           "command": 1286,
           "header_type": 0,
           "secondary_bus": 0,
-          "irq": 26,
           "prog_if": 0
         },
         "driver": "tg3",
@@ -1952,7 +1538,7 @@
     ],
     "network_interface": [
       {
-        "index": 38,
+        "index": 35,
         "attached_to": 9,
         "class_list": [
           "network_interface"
@@ -1970,7 +1556,6 @@
         "model": "Ethernet network interface",
         "sysfs_id": "/class/net/enp2s0",
         "sysfs_device_link": "/devices/pci0000:00/0000:00:06.0/0000:02:00.0",
-        "unix_device_name": "enp2s0",
         "unix_device_names": [
           "enp2s0"
         ],
@@ -1994,7 +1579,7 @@
         ]
       },
       {
-        "index": 39,
+        "index": 36,
         "attached_to": 0,
         "class_list": [
           "network_interface"
@@ -2011,7 +1596,6 @@
         },
         "model": "Loopback network interface",
         "sysfs_id": "/class/net/lo",
-        "unix_device_name": "lo",
         "unix_device_names": [
           "lo"
         ]
@@ -2065,7 +1649,6 @@
           "command": 1027,
           "header_type": 0,
           "secondary_bus": 0,
-          "irq": 0,
           "prog_if": 0
         },
         "driver": "piix4_smbus",
@@ -2169,12 +1752,6 @@
             "range": 1,
             "enabled": true,
             "access": "read_write"
-          },
-          {
-            "type": "irq",
-            "base": 17,
-            "triggered": 0,
-            "enabled": true
           }
         ],
         "detail": {
@@ -2182,7 +1759,6 @@
           "command": 5,
           "header_type": 0,
           "secondary_bus": 0,
-          "irq": 17,
           "prog_if": 138
         },
         "driver": "pata_atiixp",
@@ -2283,20 +1859,6 @@
             "range": 8,
             "enabled": true,
             "access": "read_write"
-          },
-          {
-            "type": "irq",
-            "base": 25,
-            "triggered": 0,
-            "enabled": true
-          },
-          {
-            "type": "mem",
-            "base": 4268751872,
-            "range": 1024,
-            "enabled": true,
-            "access": "read_write",
-            "prefetch": "no"
           }
         ],
         "detail": {
@@ -2304,7 +1866,6 @@
           "command": 1287,
           "header_type": 0,
           "secondary_bus": 0,
-          "irq": 25,
           "prog_if": 1
         },
         "driver": "ahci",
@@ -2373,28 +1934,11 @@
         "model": "ATI USB Controller",
         "sysfs_id": "/devices/pci0000:00/0000:00:13.2",
         "sysfs_bus_id": "0000:00:13.2",
-        "resources": [
-          {
-            "type": "irq",
-            "base": 17,
-            "triggered": 0,
-            "enabled": true
-          },
-          {
-            "type": "mem",
-            "base": 4268749824,
-            "range": 256,
-            "enabled": true,
-            "access": "read_write",
-            "prefetch": "no"
-          }
-        ],
         "detail": {
           "function": 2,
           "command": 278,
           "header_type": 0,
           "secondary_bus": 0,
-          "irq": 17,
           "prog_if": 32
         },
         "driver": "ehci-pci",
@@ -2473,28 +2017,11 @@
         "model": "ATI USB Controller",
         "sysfs_id": "/devices/pci0000:00/0000:00:16.2",
         "sysfs_bus_id": "0000:00:16.2",
-        "resources": [
-          {
-            "type": "irq",
-            "base": 17,
-            "triggered": 0,
-            "enabled": true
-          },
-          {
-            "type": "mem",
-            "base": 4268748800,
-            "range": 256,
-            "enabled": true,
-            "access": "read_write",
-            "prefetch": "no"
-          }
-        ],
         "detail": {
           "function": 2,
           "command": 278,
           "header_type": 0,
           "secondary_bus": 0,
-          "irq": 17,
           "prog_if": 32
         },
         "driver": "ehci-pci",
@@ -2573,28 +2100,11 @@
         "model": "ATI USB Controller",
         "sysfs_id": "/devices/pci0000:00/0000:00:13.0",
         "sysfs_bus_id": "0000:00:13.0",
-        "resources": [
-          {
-            "type": "irq",
-            "base": 18,
-            "triggered": 0,
-            "enabled": true
-          },
-          {
-            "type": "mem",
-            "base": 4268740608,
-            "range": 4096,
-            "enabled": true,
-            "access": "read_write",
-            "prefetch": "no"
-          }
-        ],
         "detail": {
           "function": 0,
           "command": 279,
           "header_type": 0,
           "secondary_bus": 0,
-          "irq": 18,
           "prog_if": 16
         },
         "driver": "ohci-pci",
@@ -2673,28 +2183,11 @@
         "model": "ATI USB Controller",
         "sysfs_id": "/devices/pci0000:00/0000:00:16.0",
         "sysfs_bus_id": "0000:00:16.0",
-        "resources": [
-          {
-            "type": "irq",
-            "base": 18,
-            "triggered": 0,
-            "enabled": true
-          },
-          {
-            "type": "mem",
-            "base": 4268736512,
-            "range": 4096,
-            "enabled": true,
-            "access": "read_write",
-            "prefetch": "no"
-          }
-        ],
         "detail": {
           "function": 0,
           "command": 279,
           "header_type": 0,
           "secondary_bus": 0,
-          "irq": 18,
           "prog_if": 16
         },
         "driver": "ohci-pci",
@@ -2773,28 +2266,11 @@
         "model": "ATI USB Controller",
         "sysfs_id": "/devices/pci0000:00/0000:00:12.2",
         "sysfs_bus_id": "0000:00:12.2",
-        "resources": [
-          {
-            "type": "irq",
-            "base": 17,
-            "triggered": 0,
-            "enabled": true
-          },
-          {
-            "type": "mem",
-            "base": 4268750848,
-            "range": 256,
-            "enabled": true,
-            "access": "read_write",
-            "prefetch": "no"
-          }
-        ],
         "detail": {
           "function": 2,
           "command": 278,
           "header_type": 0,
           "secondary_bus": 0,
-          "irq": 17,
           "prog_if": 32
         },
         "driver": "ehci-pci",
@@ -2873,28 +2349,11 @@
         "model": "ATI USB Controller",
         "sysfs_id": "/devices/pci0000:00/0000:00:12.0",
         "sysfs_bus_id": "0000:00:12.0",
-        "resources": [
-          {
-            "type": "irq",
-            "base": 18,
-            "triggered": 0,
-            "enabled": true
-          },
-          {
-            "type": "mem",
-            "base": 4268744704,
-            "range": 4096,
-            "enabled": true,
-            "access": "read_write",
-            "prefetch": "no"
-          }
-        ],
         "detail": {
           "function": 0,
           "command": 279,
           "header_type": 0,
           "secondary_bus": 0,
-          "irq": 18,
           "prog_if": 16
         },
         "driver": "ohci-pci",
