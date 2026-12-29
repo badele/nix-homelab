@@ -22,13 +22,48 @@ strategy: [INFRA.md](../../INFRA.md) (phase 0a, « S3 storage machine: s3-01 »)
 
 - NixOS 26.11, installed with `clan machines install`.
 - Root on ZFS: pool `rpool`, 2-disk **mirror**
-  ([`templates/disko/zfs-root-mirrored-esp`](../../templates/disko/zfs-root-mirrored-esp/default.nix)).
-  - Datasets: `local/{root,nix}` (rebuilt from git), `safe/{home,var-lib}`
-    (data), `reserved` (10G reservation, delete it if the pool is ever full).
+  ([`disko.nix`](./disko.nix), rendered from
+  [`templates/disko/zfs-root-mirrored-esp`](../../templates/disko/zfs-root-mirrored-esp/default.nix)
+  then changed by hand for the encryption: never render it again).
+  - Datasets:
+
+    | Dataset | Mounted on | Encrypted |
+    |---|---|---|
+    | `crypt/root`, `crypt/var-lib`, `crypt/home` | `/`, `/var/lib`, `/home` | ✅ (encryption root `crypt`) |
+    | `local/nix` | `/nix` | ❌ public, rebuilt from git |
+    | `garage-data` | `/var/lib/garage/data` | ❌ blocks encrypted by the clients |
+    | `reserved` | | 10G reservation, delete it if the pool is ever full |
+
   - A BIOS boot partition + an ESP (`/boot0`, `/boot1`) on each disk: GRUB is
     installed on both, the machine boots with either disk missing.
   - ZFS ARC capped to 3 GiB; monthly scrub, weekly TRIM.
 - `networking.hostId = "7bed59d3"` (never change it).
+
+## Disk encryption
+
+`rpool/crypt` (AES-256-GCM, passphrase) holds everything that must not leak
+from a stolen disk: machine age key, Garage metadata and S3 keys, TLS key,
+logs. See [`disk-encryption.nix`](./disk-encryption.nix).
+
+- **At home**: the initrd brings up the infra VLAN (`192.168.244.32` on
+  `trunk`), waits up to 10 min for Tang (`192.168.244.253:7654`, on the
+  RB4011: [infra/network/rb4011](../../infra/network/rb4011/README.md)), then
+  Clevis unlocks `rpool/crypt`. No action needed.
+- **Tang down for more than 10 min, or disks taken away**: the console asks
+  for the passphrase (`fr` keymap):
+
+  ```bash
+  clan vars get s3-01 zfs-crypt/passphrase
+  ```
+
+  There is no SSH in the initrd: the passphrase is typed on the console.
+- Clan vars: `zfs-crypt/passphrase` (given to disko during the install only),
+  `zfs-crypt-tang/jwe` (the passphrase sealed against Tang, copied into the
+  initrd on the ESPs). New Tang keys: `clan vars generate s3-01 --generator
+  zfs-crypt-tang --regenerate`, then `just nixos-update s3-01`.
+- Garage blocks are not encrypted on disk (no AES-NI on the N40L, ~25 MB/s
+  with ZFS encryption): every client encrypts its data
+  ([garage.md](../../docs/features/garage.md)).
 
 ## Network
 
@@ -51,16 +86,23 @@ through mgmt (`internet` instance in `machines/flake-module.nix`).
   `backup-private` / `backup-public`, one key per cluster (clan vars).
 
 Planned: `rclone sync` to the offsite S3, `smartd`, ZFS snapshots of
-`safe/var-lib`, Garage metrics in VictoriaMetrics.
+`crypt/var-lib`, Garage metrics in VictoriaMetrics.
 
 ## Installation
 
-Procedure: [docs/ADD-MACHINE.md](../../docs/ADD-MACHINE.md). Specific to this
-machine:
+Procedure: [docs/ADD-MACHINE.md](../../docs/ADD-MACHINE.md). `disko.nix` is
+already written (do not run `just nixos-apply-disko`, it would drop the
+encryption). Specific to this machine:
 
 ```bash
-just nixos-apply-disko s3-01 zfs-root-mirrored-esp \
-  "wwn-0x5000c500793393e0 wwn-0x5000c500c8683834"
+# Passphrase, and its seal against Tang: paste the advertisement given by
+#   ssh root@192.168.240.32 curl -s http://192.168.244.253:7654/adv
+# (any host of the infra VLAN, Tang only answers there)
+clan vars generate s3-01
+
+# Reinstall only: new machine key (the old one is in the git history)
+just nixos-rotate-machine-key s3-01
+
 just nixos-install s3-01 root@<installer IP>
 ```
 
@@ -90,6 +132,8 @@ The build host connects to s3-01 itself (`192.168.240.32`): it needs
 
 ```bash
 ssh root@192.168.240.32 'zpool status rpool; findmnt /boot0 /boot1'
+ssh root@192.168.240.32 'zfs get -r encryption,keystatus rpool | grep -v "@"'
+ssh root@192.168.240.32 'journalctl -b -u wait-for-tang -u zfs-import-rpool'   # unlock at boot
 ssh root@192.168.240.32 'garage status; garage bucket list; garage key list'
 curl -sI https://garage.ma-cabane.net | head -1   # HTTP/2 403 = OK (unsigned request)
 ```

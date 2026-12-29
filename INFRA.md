@@ -243,7 +243,8 @@ works with the manifests and the off-site backups.
   monthly `flake.lock`, build of the machines and `clan vars check`.
 - Disk encryption of the servers (network-bound: Clevis in the initrd + Tang): Tang on the rb4011 router, VLAN infra
   `192.168.244.253:7654` (`infra/network/rb4011/`) 🔧; pilot LUKS + Clevis on k3s-priv-01 (reinstall = phase 1
-  rebuild test) ⬜; then s3-01 (ZFS native encryption, after a verified backup) ⬜. pve-01: encrypted dataset
+  rebuild test) ⬜; s3-01: `rpool/crypt` (root, `/var/lib`, `/home`) unlocked in the initrd by Clevis + Tang,
+  passphrase on the console otherwise, `/nix` and the Garage blocks in clear (machines/s3-01/README.md) 🔧, reinstall ⬜. pve-01: encrypted dataset
   `rpool/encrypted` for every guest (storage `local-zfs-enc`), unlocked at boot by the same Tang (Ansible role
   `zfs_encryption`, docs/PROXMOX.md « Encrypted storage ») 🔧, applied without reinstall, VM 101 moved; boot tests to finish.
 - Post-quantum sops 🔧: the repo is public, so the encrypted files can be harvested now and decrypted later. The admin
@@ -269,7 +270,7 @@ works with the manifests and the off-site backups.
   - later ⬜: new `root_password` and
     `tofu_api_token` for pve-01; then remove `badele` from `keys.txt` and `.sops.yaml` (kept in pass to read the
     old commits).
-- Additions to s3-01: disk monitoring (`smartd`), ZFS snapshots of `safe/var-lib`, Garage metrics in VictoriaMetrics.
+- Additions to s3-01: disk monitoring (`smartd`), ZFS snapshots of `crypt/var-lib`, Garage metrics in VictoriaMetrics.
 - Remove `nixpkgs-master` and `nixpkgs-victoriametrics` from the flake, then the `features/*` modules that became
   useless, along phase 3.
 - Admin access: today, badxps is on the LAN with a fixed IP (DHCP reservation), and the router opens the
@@ -815,7 +816,7 @@ Same order as the build (see « Build phases »). To rebuild from scratch, only 
 | What | Where | Content |
 |---|---|---|
 | **Git** | GitHub or a forge outside pve-01 | Proxmox, OpenTofu, NixOS, k3s, Flux, every app |
-| **Admin age keys** | Admin workstation + offline copy (paper, YubiKey, safe, pass) | `badele`: clan vars, OpenTofu sops, Flux sops; `badele-pq` (post-quantum): Proxmox and network sops |
+| **Admin age keys** | Admin workstation + offline copy (paper, YubiKey, safe, pass) | `badele-pq` (post-quantum): every sops file (clan vars, Proxmox, network, OpenTofu, Flux); `badele` (X25519): kept to read the git history only |
 | **Backups** | Storage outside pve-01 | App volumes, Postgres databases (and OpenTofu state if S3 backend) |
 
 Crash recovery, by layer (README, « Stack »): a layer starts only once the previous one is checked.

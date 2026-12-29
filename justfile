@@ -803,6 +803,29 @@ nixos-init-host host: (nixos-init-root-pass host) (nixos-init-ssh-host host)
 nixos-install hostname targetip:
     clan machines install {{hostname}} --target-host {{targetip}}
 
+# Its secrets are re-encrypted for the new key (clan commits). The machine
+# cannot read them until it gets the key: deploy right after
+# (just nixos-update MACHINE, or the reinstall).
+# New post-quantum age key for MACHINE
+[group('installer')]
+nixos-rotate-machine-key MACHINE:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    [ -e "sops/machines/{{MACHINE}}/key.json" ] \
+      || { echo "error: {{MACHINE}} has no machine key yet (clan vars generate {{MACHINE}} creates one)" >&2; exit 1; }
+    umask 077
+    key="$(mktemp -p /dev/shm age-key.XXXXXX)"
+    trap 'rm -f "$key"' EXIT
+    age-keygen -o "$key" 2>/dev/null # age >= 1.4: post-quantum by default
+    pub="$(age-keygen -y "$key")"
+    case "$pub" in
+      age1pq1*) ;;
+      *) echo "error: age-keygen made a non post-quantum key (age < 1.4?)" >&2; exit 1 ;;
+    esac
+    grep '^AGE-SECRET-KEY-' "$key" | tr -d '\n' | clan secrets set "{{MACHINE}}-age.key"
+    clan secrets machines add -f "{{MACHINE}}" "$pub"
+    echo "new key of {{MACHINE}}: ${pub:0:20}…, deploy it now"
+
 # Update NixOS on local host
 [group('nixos')]
 @nixos-update +hostnames:
@@ -810,7 +833,7 @@ nixos-install hostname targetip:
 
 
 [private]
-nixos-command action hostname="" options="":
+nixos-command action hostname="" *options:
     sudo nixos-rebuild {{ action }} {{ options }} --no-reexec --option accept-flake-config true --flake .#{{ hostname }}
 
 # Nixos clean build cache and garbage unused derivations
@@ -820,12 +843,12 @@ nixos-command action hostname="" options="":
 
 # Nixos build local host
 [group('nixos')]
-@nixos-build hostname="" options="":
+@nixos-build hostname="" *options:
     just nixos-command build {{ hostname }} {{ options }}
 
 # Test NixOS configuration on the target host without making it the boot default
 [group('nixos')]
-nixos-test hostname="" options="":
+nixos-test hostname="" *options:
     #!/usr/bin/env bash
     set -euo pipefail
 
@@ -834,19 +857,19 @@ nixos-test hostname="" options="":
 
 # Build local host as a QEMU VM
 [group('nixos')]
-@nixos-build-vm hostname="" options="":
+@nixos-build-vm hostname="" *options:
     just nixos-command build-vm {{ hostname }} {{ options }}
 
 # Run the generated QEMU VM
 [group('nixos')]
-@nixos-run-vm hostname="" options="":
+@nixos-run-vm hostname="" *options:
     just nixos-build-vm {{ hostname }} {{ options }}
     ./result/bin/run-*
 
 
 # Update on remote host
 [group('nixos')]
-@nixos-remote-update hostname targetip options="":
+@nixos-remote-update hostname targetip *options:
     just nixos-command switch {{hostname}} "--target-host root@{{ targetip }}" {{ options }}
 
 # Apply local disko template to a machine folder

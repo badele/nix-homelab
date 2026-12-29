@@ -27,7 +27,10 @@ let
   };
 in
 {
-  imports = [ ./networking.nix ];
+  imports = [
+    ./networking.nix
+    ./disk-encryption.nix
+  ];
 
   homelab = {
     nameServer = "192.168.254.1";
