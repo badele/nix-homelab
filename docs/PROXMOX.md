@@ -17,8 +17,8 @@ For the overall architecture (Proxmox, OpenTofu, NixOS, k3s), see
 | --- | --- |
 | `infra/proxmox/nodes/<node>/answer.toml.tmpl` | Installer answers: disk, bootstrap network, SSH keys, timezone, etc. |
 | `infra/proxmox/nodes/<node>/first-boot.sh` | Script run once after the installation |
-| `infra/proxmox/nodes/<node>/secrets.sops.yaml` | Encrypted node secrets (sops + age, same admin key as clan): `root_password`, `root_password_hash`, `tofu_api_token` (written by Ansible) |
-| `infra/proxmox/ansible/` | Node configuration after the installation: `site.yml`, `inventory.yml` (mgmt IP), `host_vars/<node>.yml`, roles `network`, `base`, `tofu_access`, `gpu_passthrough`, `upgrade` |
+| `infra/proxmox/nodes/<node>/secrets.sops.yaml` | Encrypted node secrets (sops + age, post-quantum admin key `badele-pq`): `root_password`, `root_password_hash`, `zfs_passphrase` (encrypted dataset), `tofu_api_token` (written by Ansible) |
+| `infra/proxmox/ansible/` | Node configuration after the installation: `site.yml`, `inventory.yml` (mgmt IP), `host_vars/<node>.yml`, roles `network`, `base`, `zfs_encryption`, `tofu_access`, `gpu_passthrough`, `upgrade` |
 | `infra/proxmox/versions.json` | Proxmox VE version of the installed ISO (written by `just pve-iso`, shown in the feature docs) |
 | `.sops.yaml` | Encryption rule of the `secrets.sops.yaml` of each node |
 | `infra/proxmox/build/` | Official and generated ISOs, test disks (ignored by git) |
@@ -29,8 +29,8 @@ Official documentation: <https://pve.proxmox.com/wiki/Automated_Installation>
 
 On the admin workstation:
 
-- `sops` and the admin age key (`~/.config/sops/age/keys.txt`, the same as for
-  clan);
+- `sops` and the admin age keys in `~/.config/sops/age/keys.txt`: `badele`
+  (clan, OpenTofu) and `badele-pq` (post-quantum, Proxmox and network secrets);
 - `podman` to build the ISO in a Debian container, because
   `proxmox-auto-install-assistant` is not in nixpkgs;
 - `openssl` to hash the root password;
@@ -61,10 +61,11 @@ INFRA.md), `<N>` its IP suffix (e.g. `16`, which gives `192.168.240.16`) and
 
 | Case | Steps |
 | --- | --- |
-| **New installation**: the folder `infra/proxmox/nodes/<node>/` does not exist yet | 1 to 10 |
-| **Reinstallation**: the folder already exists (Proxmox to reinstall) | 3 to 9 |
+| **New installation**: the folder `infra/proxmox/nodes/<node>/` does not exist yet | 1 to 11 |
+| **Reinstallation**: the folder already exists (Proxmox to reinstall) | 3 to 10 |
 
-In both cases, the installer **wipes the disk**.
+In both cases, the installer **wipes the disk**, VM disks included: back up
+what is not rebuilt by OpenTofu and clan.
 
 ### Step 1 — Gather the hardware information
 
@@ -230,7 +231,12 @@ New installation: declare the node in `infra/proxmox/ansible/inventory.yml`
 `infra/proxmox/ansible/host_vars/<node>.yml` by copying the one of an
 existing node (bridges, ZFS ARC, GPU).
 
+Encrypted dataset (`pve_zfs_encryption_tang_url` set): Tang must answer from
+the node (`curl <url>/adv`) before `pve-configure`, see
+[Encrypted storage](#encrypted-storage-zfs--clevistang).
+
 ```bash
+just pve-set-zfs-passphrase <node>        # once, if the node has an encrypted dataset (kept across reinstalls)
 just pve-upgrade <node>                    # apt dist-upgrade, reboots if needed
 just pve-configure <node> --check --diff   # dry run
 just pve-configure <node>                  # apply
@@ -240,7 +246,8 @@ just pve-configure <node>                  # apply
 by Proxmox) and reboots the node only when needed (new kernel or
 `/var/run/reboot-required`), then waits for it to come back. The
 configuration playbook sets up the network bridges, installs the base
-packages, enables `smartd`, caps the ZFS ARC, then creates the OpenTofu access
+packages, enables `smartd`, caps the ZFS ARC, creates the encrypted dataset
+(if enabled), then creates the OpenTofu access
 (`tofu@pve` and its token, whose secret is stored in `secrets.sops.yaml`). It
 can be run again safely. Details:
 [Node configuration (Ansible)](#node-configuration-ansible).
@@ -249,7 +256,20 @@ Reinstallation: the old token disappeared with the system, but its secret is
 still in `secrets.sops.yaml`. The playbook detects it (the token does not
 exist) and creates a new one, which replaces the old secret.
 
-### Step 10 — Commit (new installation)
+### Step 10 — Storage and VMs (OpenTofu)
+
+```bash
+just tofu proxmox plan    # storage local-zfs-enc, then the VMs on it
+just tofu proxmox apply
+git add infra/tofu/proxmox/terraform.tfstate   # encrypted
+```
+
+Reinstallation: the state still lists the VMs of the old system. The plan
+shows them to **create** again (they no longer exist on the node): read it
+before applying. Then install NixOS on each VM again
+(`just nixos-install <name> debian@<IP>`, see [PROXMOX-VM.md](./PROXMOX-VM.md)).
+
+### Step 11 — Commit (new installation)
 
 Before committing, fill in the sheet `infra/proxmox/nodes/<node>/README.md`
 (hardware, network, limits; copy the one of an existing node) and add the node
@@ -358,6 +378,7 @@ Ansible `network` role installs a udev rule
 | Bridges | `ip -br addr` | `br-mgmt` with the mgmt IP, the other `br-*` without IP |
 | ZFS | `zpool status rpool`; `zfs get compression rpool` | `ONLINE`, `lz4` |
 | ARC | `cat /sys/module/zfs/parameters/zfs_arc_max` | `4294967296` |
+| Encrypted dataset | `zfs get -H keystatus rpool/encrypted; systemctl is-active zfs-unlock-tang; pvesm status` | `available`, `active`, `local-zfs-enc` active (after step 10) |
 | Repositories | `apt update` | no enterprise 401 error |
 | Lid (laptop) | close the screen | the machine stays reachable |
 | Version | `pveversion` | `pve-manager/9.x` |
@@ -416,7 +437,7 @@ split: [INFRA.md](../INFRA.md), « Node configuration ».
 ```bash
 just pve-configure <node> --check --diff   # dry run: shows the changes
 just pve-configure <node>                  # apply
-just pve-configure <node> --tags tofu      # a single role (network, base, tofu, gpu)
+just pve-configure <node> --tags tofu      # a single role (network, base, zfs-encryption, tofu, gpu)
 just pve-upgrade <node>                    # update + reboot if needed
 just pve-upgrade <node> -e pve_upgrade_reboot=false   # without rebooting
 ```
@@ -427,7 +448,14 @@ just pve-upgrade <node> -e pve_upgrade_reboot=false   # without rebooting
 | `base` | packages (smartmontools, lm-sensors, htop, iotop-c, tmux), `smartd`, ZFS ARC cap (`pve_zfs_arc_max`) |
 | `tofu_access` | role `Tofu`, user `tofu@pve`, rights on `/`, API token `tofu@pve!tofu`; the secret is stored in `infra/proxmox/nodes/<node>/secrets.sops.yaml` (`tofu_api_token`), then tested on the API |
 | `upgrade` | only through `just pve-upgrade` (tag `upgrade`, never during a `pve-configure`): `apt dist-upgrade`, then reboot if a new kernel is installed or if `/var/run/reboot-required` exists (can be disabled: `-e pve_upgrade_reboot=false`). The reboot stops the VMs of the node |
+| `zfs_encryption` | if `pve_zfs_encryption_tang_url` is set (`host_vars/<node>.yml`): encrypted dataset `rpool/encrypted` for the guests, passphrase sealed against Tang, unlocked at boot by `zfs-unlock-tang.service`. See « Encrypted storage » |
 | `gpu_passthrough` | if `pve_gpu_passthrough_ids` is set (`host_vars/<node>.yml`): GPU reserved for vfio-pci, host drivers blocked; reboot needed |
+
+Updates: `just pve-upgrade <node>` regularly (minor versions included). After
+the reboot, the guests start only once `zfs-unlock-tang` has unlocked the
+dataset: Tang must be up, otherwise [unlock by hand](#encrypted-storage-zfs--clevistang).
+A major version (e.g. 9 → 10) follows the official Proxmox upgrade guide, or
+is a reinstall with the new ISO (steps 3 to 10).
 
 Per-node variables: `infra/proxmox/ansible/host_vars/<node>.yml`. New node:
 add it to `inventory.yml` (mgmt IP).
@@ -440,6 +468,75 @@ just pve-configure <node> --tags tofu
 ```
 
 Read the token: `sops -d --extract '["tofu_api_token"]' infra/proxmox/nodes/<node>/secrets.sops.yaml`.
+
+## Encrypted storage (ZFS + Clevis/Tang)
+
+The Proxmox installer cannot encrypt ZFS. The root of the node stays in clear
+(Proxmox, its configuration, the ISOs); the guests live on an encrypted
+dataset created after the install:
+
+| Piece | Where |
+|---|---|
+| Dataset `rpool/encrypted` (aes-256-gcm, `keyformat=passphrase`) | Ansible, role `zfs_encryption` |
+| Passphrase | `infra/proxmox/nodes/<node>/secrets.sops.yaml`, key `zfs_passphrase` (`just pve-set-zfs-passphrase <node>`) |
+| Passphrase sealed against Tang | `/etc/zfs/encrypted.jwe` on the node (useless without Tang) |
+| Boot unlock | `zfs-unlock-tang.service`: after the network, before `pve-guests`; retries for 10 min (router and Tang slower to boot after a power cut) |
+| Manual unlock | `just pve-unlock <node>` → `/usr/local/sbin/pve-zfs-unlock` on the node (Ansible) |
+| Proxmox storage `local-zfs-enc` (images, rootdir) | OpenTofu, `infra/tofu/proxmox/storage.tf`; every VM disk goes there |
+| Tang | rb4011 router, `pve_zfs_encryption_tang_url` (pve-01: `http://192.168.240.253:7654`, [infra/network/rb4011](../infra/network/rb4011/README.md)) |
+
+At home the node boots and starts its guests unattended. Stolen, Tang cannot
+be reached: Proxmox boots, but the dataset stays locked and the guests do not
+start. The passphrase never touches the node disk: Ansible passes it on stdin
+(`zfs create`, `clevis encrypt`). The role checks that the signing key
+advertised by Tang is one of the keys of the router sops file (its key names are
+the thumbprints), so no trust on first use.
+
+Install order (new node or reinstall):
+
+```bash
+just pve-set-zfs-passphrase <node>   # once (kept across reinstalls)
+just pve-configure <node>            # creates the dataset, seals the passphrase
+just tofu proxmox plan               # storage local-zfs-enc, then the VMs on it
+just tofu proxmox apply
+```
+
+Manual unlock, when the boot unlock gave up (Tang down at boot; the node
+itself is reachable, its root is in clear):
+
+```bash
+just pve-unlock <node>
+```
+
+The recipe sends `zfs_passphrase` from sops to `/usr/local/sbin/pve-zfs-unlock`
+on the node (stdin, never shown). The script tries Tang first, then the
+passphrase, mounts the dataset, marks `zfs-unlock-tang` as done and starts the
+onboot guests that are not running (`pvesh create /nodes/<node>/startall`;
+`pve-guests` refuses a manual start). Without the workstation: run
+`pve-zfs-unlock` on the node (console or SSH), it asks for the passphrase.
+
+Checks:
+
+```bash
+ssh root@192.168.240.<N> 'zfs get -H keystatus,encryption rpool/encrypted; systemctl status zfs-unlock-tang; pvesm status'
+```
+
+Expected: `available`, `aes-256-gcm`, the service `active (exited)`,
+`local-zfs-enc` active.
+
+Notes:
+
+- Change the passphrase: `zfs change-key rpool/encrypted` (only the wrapping
+  key changes, the data is not encrypted again), update `zfs_passphrase` in
+  sops (`just pve-edit-secrets <node>`), remove `/etc/zfs/encrypted.jwe`, then
+  `just pve-configure <node> --tags zfs-encryption` to seal it again.
+- New Tang URL or keys: change the variable or upload the keys, then run the
+  role again; it seals the passphrase again when the binding changes.
+- No VM snapshot with RAM and no hibernation on this storage: the RAM state
+  would be written in clear on the node disk.
+- Proxmox updates keep everything (ZFS, Debian packages, systemd unit in
+  `/etc`). After a major update, check `zfs-unlock-tang` and run
+  `just pve-configure <node>` again.
 
 ## Next steps
 

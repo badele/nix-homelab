@@ -5,7 +5,6 @@
 - gpg
 - yubikey requirement
 
-```bash
-mkdir -p ~/.config/sops/age
-pass show home/bruno/homelab/age/privatekey > ~/.config/sops/age/keys.txt
-```
+Two admin keys (`badele` and the post-quantum `badele-pq`), both in
+`~/.config/sops/age/keys.txt`: see [INIT-CLAN-SETUP.md](./INIT-CLAN-SETUP.md),
+« Install the keys on the admin desktop ».

@@ -89,6 +89,40 @@ pve-set-root-password NODE:
     fi
     echo "$secrets updated (show it with: just pve-decrypt {{NODE}})"
 
+# Set (sops-encrypted) the passphrase of the encrypted ZFS dataset of NODE (rpool/encrypted, role zfs_encryption)
+# Leave the prompt empty to generate a random one. Only before the dataset exists: afterwards, see docs/PROXMOX.md.
+[group('proxmox')]
+pve-set-zfs-passphrase NODE:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    secrets="infra/proxmox/nodes/{{NODE}}/secrets.sops.yaml"
+    [ -f "$secrets" ] || { echo "error: $secrets not found, run: just pve-set-root-password {{NODE}}" >&2; exit 1; }
+    if sops --decrypt --extract '["zfs_passphrase"]' "$secrets" >/dev/null 2>&1; then
+      # Changing it here would lock the dataset out: zfs change-key first (docs/PROXMOX.md)
+      echo "error: zfs_passphrase already set in $secrets" >&2; exit 1
+    fi
+    read -rsp "ZFS passphrase for {{NODE}} (empty = generate, 8 chars min): " pw; echo
+    if [ -z "$pw" ]; then
+      pw="$(openssl rand -base64 32 | tr -d '/+=' | cut -c1-32)"
+      echo "Generated passphrase (stored in $secrets, typed only for a manual unlock)."
+    else
+      [ "${#pw}" -ge 8 ] || { echo "error: 8 characters minimum (ZFS)" >&2; exit 1; }
+      read -rsp "Confirm: " pw2; echo
+      [ "$pw" = "$pw2" ] || { echo "error: passphrases do not match" >&2; exit 1; }
+    fi
+    sops set "$secrets" '["zfs_passphrase"]' "$(jq -Rn --arg v "$pw" '$v')"
+    echo "$secrets updated (show it with: just pve-decrypt {{NODE}})"
+
+# Unlock the encrypted ZFS dataset of NODE when Tang was down at boot, then start
+# its onboot guests. The passphrase goes from sops to the node on stdin (never shown)
+[group('proxmox')]
+pve-unlock NODE:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    host="$(cd infra/proxmox/ansible && ansible-inventory --host {{NODE}} | jq -r .ansible_host)"
+    sops --decrypt --extract '["zfs_passphrase"]' infra/proxmox/nodes/{{NODE}}/secrets.sops.yaml \
+      | ssh root@"$host" /usr/local/sbin/pve-zfs-unlock
+
 # Show the decrypted secrets of NODE
 [group('proxmox')]
 @pve-decrypt NODE:
@@ -287,6 +321,38 @@ tofu HOSTER CMD *ARGS:
         tofu "{{CMD}}" "$@" ;;
     esac
 
+# New state encryption passphrase for HOSTER: the state is decrypted with the old
+# one and encrypted again with the new one (clear state in RAM only, /dev/shm).
+# Then commit secrets.sops.yaml and terraform.tfstate.
+[group('tofu')]
+tofu-rotate-passphrase HOSTER:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd infra/tofu/{{HOSTER}}
+    [ -z "$(git status --porcelain terraform.tfstate secrets.sops.yaml)" ] \
+      || { echo "error: commit terraform.tfstate and secrets.sops.yaml first" >&2; exit 1; }
+    old="$(sops -d --extract '["state_passphrase"]' secrets.sops.yaml)"
+    new="$(openssl rand -base64 48 | tr -d '\n')"
+    TF_VAR_state_passphrase="$old" tofu init -input=false >/dev/null
+    umask 077
+    tmp="$(mktemp -p /dev/shm tofu-state.XXXXXX)"
+    trap 'rm -f "$tmp"' EXIT
+    TF_VAR_state_passphrase="$old" tofu state pull > "$tmp"
+    [ -s "$tmp" ] || { echo "error: empty state" >&2; exit 1; }
+    # The old encrypted state stays aside until the new one is checked
+    mv terraform.tfstate .terraform/state-before-rotation
+    restore() {
+      mv -f .terraform/state-before-rotation terraform.tfstate
+      echo "error: rotation failed, state and passphrase unchanged" >&2
+      exit 1
+    }
+    TF_VAR_state_passphrase="$new" tofu state push "$tmp" || restore
+    TF_VAR_state_passphrase="$new" tofu state list >/dev/null || restore
+    sops set secrets.sops.yaml '["state_passphrase"]' "$(jq -Rn --arg v "$new" '$v')" || restore
+    rm -f .terraform/state-before-rotation tfplan terraform.tfstate.backup
+    echo "state encrypted with the new passphrase; check with: just tofu {{HOSTER}} plan (No changes)"
+    echo "then commit infra/tofu/{{HOSTER}}/secrets.sops.yaml and terraform.tfstate"
+
 ###############################################################################
 # k3s
 ###############################################################################
@@ -461,6 +527,71 @@ renovate-check *ARGS:
       || { tail -5 "$log" >&2; exit 1; }
     min_age="$(python3 -c 'import re,sys; print(re.search(r"minimumReleaseAge:\s*.(\d+) days", open("renovate.json5").read()).group(1))')"
     python3 scripts/renovate_summary.py "$log" "$min_age"
+
+###############################################################################
+# MikroTik (infra/network/<device>)
+###############################################################################
+
+# Build the Tang container image of the RB4011 (Nix, cross-compiled for armv7) into infra/network/rb4011/build/tang.tar
+[group('mikrotik')]
+mikrotik-tang-image:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    out="infra/network/rb4011/build"
+    mkdir -p "$out"
+    img="$(nix build --no-link --print-out-paths .#tang-mikrotik)"
+    # RouterOS imports an uncompressed docker archive
+    gzip -dc "$img" > "$out/tang.tar"
+    manifest="$(tar -xOf "$out/tang.tar" manifest.json)"
+    platform="$(tar -xOf "$out/tang.tar" "$(jq -r '.[0].Config' <<< "$manifest")" | jq -r '"\(.os)/\(.architecture)"')"
+    echo "$out/tang.tar: $(jq -r '.[0].RepoTags[0]' <<< "$manifest"), $platform, $(du -h "$out/tang.tar" | cut -f1)"
+    [ "$platform" = "linux/arm" ] || { echo "error: expected linux/arm for the RB4011" >&2; exit 1; }
+
+# Generate the Tang keys of the RB4011 once, sops-encrypted in infra/network/rb4011/secrets.sops.yaml (never in clear on disk)
+[group('mikrotik')]
+mikrotik-tang-keygen:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    secrets="infra/network/rb4011/secrets.sops.yaml"
+    # New keys = every server bound to the old ones asks for its passphrase: rotation is a separate, explicit step
+    [ ! -e "$secrets" ] || { echo "error: $secrets exists, keys already generated" >&2; exit 1; }
+    tang="$(nix build --no-link --print-out-paths --inputs-from . 'nixpkgs#tang^out')"
+    umask 077
+    tmp="$(mktemp -d /dev/shm/tang-keys.XXXXXX)"   # tmpfs: the clear keys never reach the disk
+    trap 'rm -rf "$tmp"' EXIT
+    "$tang/libexec/tangd-keygen" "$tmp"
+    # { "<thumbprint>.jwk": "<JWK>", … }
+    for f in "$tmp"/*.jwk; do jq -n --arg k "$(basename "$f")" --rawfile v "$f" '{($k): $v}'; done \
+      | jq -s 'add' \
+      | sops --encrypt --filename-override "$secrets" --input-type json --output-type yaml /dev/stdin \
+      > "$secrets"
+    echo "$secrets created: $(ls "$tmp" | tr '\n' ' ')"
+
+# Upload the Tang image and keys to the RB4011 (files tang.tar and tang-db/), then import tang.rsc on the router
+[group('mikrotik')]
+mikrotik-tang-upload HOST="192.168.240.253" USER="admin":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    dir="infra/network/rb4011"
+    [ -f "$dir/build/tang.tar" ] || { echo "error: $dir/build/tang.tar not found, run: just mikrotik-tang-image" >&2; exit 1; }
+    [ -f "$dir/secrets.sops.yaml" ] || { echo "error: $dir/secrets.sops.yaml not found, run: just mikrotik-tang-keygen" >&2; exit 1; }
+    umask 077
+    tmp="$(mktemp -d /dev/shm/tang-keys.XXXXXX)"
+    trap 'rm -rf "$tmp"' EXIT
+    sops --decrypt --output-type json "$dir/secrets.sops.yaml" > "$tmp/keys.json"
+    jq -r 'keys[] | select(endswith(".jwk"))' "$tmp/keys.json" | while read -r key; do
+      jq -r --arg k "$key" '.[$k]' "$tmp/keys.json" > "$tmp/$key"
+    done
+    # SFTP (RouterOS), commands on stdin (no -b: it forbids password authentication);
+    # "-mkdir" ignores an existing directory
+    sftp "{{USER}}@{{HOST}}" <<EOF
+    -mkdir tang-db
+    put $dir/build/tang.tar tang.tar
+    put $dir/tang.rsc tang.rsc
+    put $tmp/*.jwk tang-db/
+    ls -l tang-db
+    EOF
+    echo "uploaded; on the router: /import file-name=tang.rsc (first time), or the image update of $dir/README.md"
 
 ###############################################################################
 # Hetzner

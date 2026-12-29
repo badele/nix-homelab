@@ -1,25 +1,38 @@
 # sops rules for secrets that are NOT managed by clan.
 # clan vars (vars/, sops/) manage their own recipients and do not use this file.
 #
-# The admin key is the same as clan's (sops/users/badele/key.json):
-# a single age private key in ~/.config/sops/age/keys.txt decrypts both.
+# Two admin keys, both in ~/.config/sops/age/keys.txt (docs/INIT-CLAN-SETUP.md):
+# badele (X25519, clan's sops/users/badele/key.json, being retired) and
+# badele-pq (post-quantum), the only admin key of the rules below.
 keys:
   - &badele age15js628ku59g94njn0vup20r4xx34guesgsj5dqsken5hma2zqg2szjed66
+  # Post-quantum admin key (age-keygen -pq), pass nix-homelab/age/badele-pq. Replaces badele
+  # as the files are re-encrypted (INFRA.md, « Post-quantum sops »)
+  - &badele-pq age1pq1eqg9jze3j4dh8s6hyf3e82dyvy4fnfyejxn49nsu2gxaxkyf7h940fnmykkpny30kcc4d9sczru4k27mymvlxkyjwy8thffdtrnprpdkj6szt87evet0z9awpxa2j5fk3trffvcj69933gdzfhdktkeud5n3qttaxkplsz5vwqehc7gcry78e0mxu658f7cfwg9mth4yq2eczzu0m9pztst42taue5t6r9668jd3cz39zyegranhytqjznhakmv9swt6zqpcgzee0256p604g9x7y72qkw2y9la4uhvvghvlsmmkw3skw6zmkl63j6trs67cz6zyeg8jtwrs54g9dqmsfaydrgcwlfgzyacfkut99mz8qrp4z76sr8xeu9m3anuqz2hzn8w05whs0d4h7p4e5zzjgy0h4z02zjdh2s4lgzd4cdgtx5tgd5znps0nk9kesuamlca48zntp09rk65dxknypjcaa22vt3y8dm854zfd5asn8nzevxyhxgdgcmnekd4qujq6vqgtzj33nrakgla5vteh98zfn46el0gq0mkcqzjrzu6hxj83wfzd9ygn2l3yh5qlyqjsccr5mkjrgupukf4uermq8q47ccjeth963ywplzgp3psksrkr5w02zc6295dqjqttx9q3krnuyg4kxy9tt2pe0f2ustrukz63w7cz5xvfl8tghwnxdcf8dn3krr8teamdt9ch3emks3guczfj8ylm3zmhm6p4czl4taeewhc8n2lflyzd2hccpr9kfsdww0xgqf02rf4s5lpsv2x3597az2m6rv9g73dxc4jtmpu3r7g3nze359km5fc6z53s02r30v7m990ayzzxx7qs9z2m9evhx6kmv6dpq0xwzlpgz8fjhgxxkv6rhwttswg7c3vhugz4alzqcpgajcdluwwaqasfyxpqjjg2celacxxpnqdd63nl7n98xe2nka032l3d52fdcsz98eschrt80c4qza6ct92t8kaykknfqw2kd9styg9gwy7xt3ea06q4pgnk2d8vzc7ptq3e0xtqy3kxvpkg83yhxas3wkcudfsqfvsjzhxp409xg2x4d3fx7we98rdxpqegvdezwm8x6j5yflr2xm4nzzx6y096s00ucgurf3vuvksfhs82qcqt8yew74qvj9ejgsdcedcf38myzqg0grq3lavrxuprd78nq4pvgsgqx42j3kc9p76e7kye3gnrpdrtn9ukw3m9cka9m0rtrjqhf2ptds4c637twm3ev8gxw7yxc4ve6f9yu6gakmwtyuzctvn2gzpcxfyveauh4f2k2ghu257q2zcvkfwvvtrvwgez52kjjqpfrjskjkf4f9gq2v23uajs0slszhdpa9vky9wf73ak30hnh0gevrxnwz9afvm8qr2pnnqfqdvj2p7pa327qc5eypkp7ea48u9u33j4dyh30a7qjnss45yrtnj8ker2jy32f79lmfrpa5290qwksvv3jhz7uxt5k7um48hnj9z6z2rk0px4q9485992ccs4df4pfdadu6qyce6530wvq85c2vkryyhcn22nt5p0dn93mzhz9gr7s2y9zf7pjdzj4wrhs86qweylxwjtsvc2z5vsjm5qllv6nm4kguqqn2l5hsqnmeej2eh4rgmz4t8p6fjzyksuey3c6eqfrwsdf9kav6hkgdwy3k45ez8tf70nkxapv9nxaqnemsnqqz2zc0lsrn0hf2leqjk2gltcay2x0cnychewtdl5e49q76ffaarpr4edfjsyuga9d4ct7rj6gzfnjm4c2cu3lqc7nfj67n6qnz0npxn0k3x920r3tqxzhm5xs92qh3gud2j8kq6n9adr32sacjxa3lj22ze4253d62jklcs3msversdjf56xalvw5f97ccpc2x72mk7wc28kfwf3vt6qtyutq2jt
   # Flux of k3s-priv-01 (clan vars get k3s-priv-01 k3s-flux-age/pub)
   - &flux-k3s-priv-01 age1pq1njv34dfp2lel2wekmj6tc4y7f99fr49edmcggtugj65dyekwql6yfkj82mjzg8f3m3jd353cdmamf7tt569yxruj5jdhcq4zfs9r0fvqtxcajcd4rdt29hq9lav5spm9vydz2h2nhd3tmvg9rjt8crlpnkljy0l96vuh5z2aaevulrzuy9mpjx5ggdd4xsk0t4eudy9q0cf7qs8xw6c9n4phhrr2kw66yrul3jm6ugraujzss83va9xrh8z9kr0cavkjezzuzvwqxg9c0dpzewhpy3rr4et8lgzy8q3zvaj4w36s9ygvpw29x9dunmun3pymquvmu56h49dwu29n79sjgr0z09d47kunfsq58gyzmy4zgt67w7ucex0ptxpqdh33lhjhpfqhk9n90zgxspfg9w9u0964hl4fx2qnnz9c4avk32e5dqpfg85wz6xd4vye74mqzvtrj5nkwjdzxgeu9qzhyxrgjxg6usj53p4esxhvmgxp26kd46ehcz0hsjjsrs2akuqtl256j0vpqd0p96vpp2r0saeeq4ntacx8hxq98fvvpr8632h79cunmdq594m39eyywmahqc5wx6fy3lrvrr9qnpwj2whts2z2dxsq4xafs3hrqpaqsctjkcfmageqzgs33cg94c7w5cs78paxy7mpjt2xdd33w2jcg053caj2cugvh0v5zfr3q8a3293lfdsw99yhcsrq3t7mkhxvx3c2k5yazw3wje3r5gf60te7n96f7qy9xfdee7cg655y45m8xdt7g6dcx49sqxsj0f04juyp4ql9ty6swzp6a2gg6uht4n60zcdqay8thft9vc9jncpcv7tnqcwpxkr9y7r2uenn5emkpmmzhtf4axpz799hje5n3s5np3jawh53c0z4kguuk2f4cyjudjnx48mz5paalktxdd63yvzx49vy40ff9r86vdndsgqgy8her57k5vl70ga6w7n02wmnl4zez2z3zcawxwl05v2dxmvswaptdheh2fh9x3z7pvce23pgq2f98nyrw9739g4cj4n3xan29qeepy9xcd6pukc20s9vwf3nvkfg538jz7xvpqa5xxesrpcryyue4wtzglcehwek2yndxusenc9q8nqlgvzw0yk757sn64f89mvc5kaszu6e6ux42snrchmv3rzffmvdrjptadux8d45u0f80sj58tvufxt842k7djaf2453ahnnfzgw26yjsq5zs6akdpz3clngrkwlyccxu09pwfenwsjflssuwpdy0df99z8dskj8tsgcgh8ekjxws8yd99wyxda36fa5272tsexswnaj3t9qxv66lu94vsyhh7frw5dcuujxl63k9e53wc9vkr3d38tl2vye8354ajrpykrf3z5lwy5h3fw48dc2vy6uvkk6qfhc0d6lhyhntp4uffj3jxntjqcxt27w6gcz8pk97af2u63y8dagdx5c555q63shajpck8hgrcpn8p0u3fmmjsrl4m33aym4ngtlhy5dh9sutq24htjylmvmgdspjzdsrs4xmhr07k5fxnr495zry43vvsr42zj2u3qxckzc98gdqpxqvcg4z9c9rkdppz9t4csmya6m5lpwxgsez47pm23th2srsu8uj9gsx3ysakezumj3k8tfe94mypgd03qq0dq3yeq8cy9k3qmpxtxh539sq42f6p6p5plrhszsfvpvh6rf6rznptxtcaa7kxlg2j2hxpu75tu22npchr37hwn8pzjmkhypt0rvl08qtwjfyapxryyav463gqqht8fsj4r7x97wg3hwduag2zgsz9t34nu2ndajfz6mg3j6cmdgx0u605j9rnmty3jv9m5dcsumpxjhvv7c2sh3layg3h2qw0dflcv5t0vgzmn003n9ukm0na83mt9ytjhdpg3xe3gt4vhg057y4sra
 
 creation_rules:
   # Proxmox VE (non-NixOS) secrets, one file per node: root password hash…
+  # Read only by the admin workstation (just, Ansible on localhost): post-quantum key only
   - path_regex: infra/proxmox/nodes/[^/]+/secrets\.sops\.yaml$
     key_groups:
       - age:
-          - *badele
+          - *badele-pq
 
   # OpenTofu secrets, one file per hoster: state encryption passphrase…
+  # Read only by the admin workstation (env.sh): post-quantum key only
   - path_regex: infra/tofu/[^/]+/secrets\.sops\.yaml$
     key_groups:
       - age:
-          - *badele
+          - *badele-pq
+
+  # Network devices (non-NixOS) secrets, one file per device: Tang keys of the RB4011…
+  # Read only by the admin workstation: post-quantum key only
+  - path_regex: infra/network/[^/]+/secrets\.sops\.yaml$
+    key_groups:
+      - age:
+          - *badele-pq
 
   # Kubernetes secrets of the private cluster, decrypted in the cluster by Flux.
   # Only data/stringData are encrypted: Flux and kubectl still see the object.
@@ -28,5 +41,5 @@ creation_rules:
     encrypted_regex: ^(data|stringData)$
     key_groups:
       - age:
-          - *badele
+          - *badele-pq
           - *flux-k3s-priv-01

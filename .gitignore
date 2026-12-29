@@ -48,3 +48,6 @@ infra/proxmox/build/
 infra/proxmox/nodes/*/answer.toml
 # USB key registered on this workstation (pve-usb-register), shared by all nodes
 infra/proxmox/.usbkey-id
+
+# Container images built for the network devices (just mikrotik-tang-image)
+infra/network/*/build/

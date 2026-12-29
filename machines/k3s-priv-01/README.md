@@ -12,7 +12,7 @@ This page holds what is specific to k3s-priv-01.
 |---|---|---|
 | Node / VM id | `pve-01` / `101` | `infra/tofu/proxmox/vms.tf` |
 | vCPU / RAM | 4 (`host`) / 10 GiB | `vms.tf` |
-| Disk | 100 GiB on `local-zfs` (thin), btrfs inside: `@root`, `@nix`, `@home`, `@k3s-storage` (PVC data, `/var/lib/rancher/k3s/storage`) | `vms.tf`, `disko.nix` (template `btrfs-k3s-node`) |
+| Disk | 100 GiB on `local-zfs-enc` (thin, encrypted ZFS dataset of pve-01), btrfs inside: `@root`, `@nix`, `@home`, `@k3s-storage` (PVC data, `/var/lib/rancher/k3s/storage`) | `vms.tf`, `disko.nix` (template `btrfs-k3s-node`) |
 | NIC (only one) | `br-infra` (VLAN 244), MAC `BC:24:11:00:65:00`, interface `infra`, `192.168.244.48/24`, gateway `192.168.244.254` | `vms.tf`, `networking.nix` |
 | DNS | `192.168.244.1` (blocky on constellation, same VLAN) | `configuration.nix` |
 | SSH | only from badxps (`192.168.254.224`, and `192.168.244.224` while badxps still has an INFRA address) | `configuration.nix` |

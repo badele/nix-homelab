@@ -8,6 +8,7 @@ machines »).
 | File | Content |
 |---|---|
 | `vms.tf` | `local.vms`: one entry per VM (id, CPU, RAM, disk, NICs/IPs) |
+| `storage.tf` | storage `local-zfs-enc`: encrypted dataset `rpool/encrypted` (created by Ansible) |
 | `images.tf` | Debian cloud image used to bootstrap a new VM |
 | `versions.tf` | provider and state encryption |
 | `env.sh` | secrets exported from sops for the `just tofu` recipe |
@@ -20,7 +21,9 @@ machines »).
 |---|---|---|---|---|---|
 | `k3s-priv-01` | 101 | 4 | 10 GiB | 100 GiB | `br-infra`, `192.168.244.48` |
 
-All VMs: q35 + UEFI (no Secure Boot), disk on `local-zfs` (thin), one virtio
+All VMs: q35 + UEFI (no Secure Boot), disks (system, EFI, cloud-init) on
+`local-zfs-enc` (encrypted, thin; unlocked at boot by Tang, see
+[docs/PROXMOX.md](../../../docs/PROXMOX.md) « Encrypted storage »), one virtio
 NIC on the VLAN of the VM, with a fixed MAC (`BC:24:11:<vm id>:<NIC index>`), guest agent enabled (NixOS
 `services.qemuGuest`), start at boot.
 
@@ -31,7 +34,13 @@ NIC on the VLAN of the VM, with a fixed MAC (`BC:24:11:<vm id>:<NIC index>`), gu
   node.
 - State: encrypted with `state_passphrase` (OpenTofu `encryption` block, plans
   too). Without the passphrase the state is unreadable: it is only in
-  `secrets.sops.yaml` (admin age key). Never change it by hand.
+  `secrets.sops.yaml` (post-quantum admin key `badele-pq`). Never change it by
+  hand: `just tofu-rotate-passphrase proxmox` generates a new one, decrypts the
+  state with the old one and encrypts it again with the new one (clear state in
+  RAM only), with a rollback if a step fails. Then check
+  `just tofu proxmox plan` (No changes) and commit `secrets.sops.yaml` and
+  `terraform.tfstate`. The states already in the git history stay readable
+  with the old passphrase.
 
 ## Usage
 

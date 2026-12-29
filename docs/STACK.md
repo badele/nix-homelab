@@ -11,11 +11,12 @@ in [INFRA.md](../INFRA.md).
 ## Principle
 
 <p align="center">
-<img src="./imgs/stack.svg" alt="Layered stack: bare metal, machines, operating system, platform, applications" width="700"/>
+<img src="./imgs/stack.svg" alt="Stack in rebuild order: prerequisites, bare metal, machines, operating system, platform, applications" width="700"/>
 </p>
 
-- **A layer only depends on the layers below.** Build from the bottom up, and
-  rebuild in the same order.
+- **A layer only depends on the layers above it** in the diagram (numbered 0 to
+  5). Build from top to bottom, and rebuild in the same order after a crash
+  ([INFRA.md](../INFRA.md), « Rebuild »).
 - **Git first.** Everything starts from the repo: nothing is configured by hand
   on the machines. A change goes through a commit, then a command (`just …`) or
   Flux.

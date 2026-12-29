@@ -5,7 +5,7 @@ This document explains how to create a NixOS VM on a Proxmox node, for any VM.
 it. Concrete example: the sheet of
 [k3s-priv-01](../machines/k3s-priv-01/README.md).
 
-For the overall architecture, see [INFRA.md](../INFRA.md) (« Layer 1:
+For the overall architecture, see [INFRA.md](../INFRA.md) (« Layer 2:
 machines », « Where a machine's configuration lives »).
 
 ## Prerequisites

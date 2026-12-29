@@ -15,6 +15,12 @@ pve_bridges:
 # 4 GiB ZFS ARC, the rest for the VMs (same value as answer.toml)
 pve_zfs_arc_max: 4294967296
 
+# Encrypted dataset rpool/encrypted for the guests (storage local-zfs-enc),
+# unlocked at boot by Tang on the rb4011 router (mgmt side, NAT restricted to
+# 192.168.240.16, infra/network/rb4011). Passphrase: zfs_passphrase in
+# ../../nodes/pve-01/secrets.sops.yaml (manual fallback).
+pve_zfs_encryption_tang_url: http://192.168.240.253:7654
+
 # RTX 4050 mobile (01:00.0, alone in IOMMU group 17), reserved for the ollama VM.
 # Enable when the ollama VM is created: binds the GPU to vfio-pci (reboot needed).
 pve_gpu_passthrough_ids: []

@@ -11,7 +11,7 @@
 #   10 GiB RAM, 100 GiB disk). Virtual hardware comes from there: no facter.json,
 #   the qemu-guest profile loads the virtio drivers.
 # - Disk: scsi0, btrfs (./disko.nix). No ZFS in the VM: the host already
-#   stores the disk on ZFS (local-zfs).
+#   stores the disk on ZFS (local-zfs-enc, encrypted).
 # - Network: one NIC in INFRA, 192.168.244.48 (./networking.nix). The other
 #   VLANs reach it through the router (LAN → 443, admin → 22/6443).
 # - Emergency access without the VM network: Proxmox console
