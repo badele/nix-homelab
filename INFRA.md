@@ -248,11 +248,27 @@ works with the manifests and the off-site backups.
   `zfs_encryption`, docs/PROXMOX.md « Encrypted storage ») 🔧, applied without reinstall, VM 101 moved; boot tests to finish.
 - Post-quantum sops 🔧: the repo is public, so the encrypted files can be harvested now and decrypted later. The admin
   key `badele` and the clan machine keys except s3-01 and k3s-priv-01 are X25519; a file is as weak as its weakest
-  recipient. Done: post-quantum admin key `badele-pq` (pass `nix-homelab/age/badele-pq`), only recipient of
-  `infra/proxmox/nodes/*` and `infra/network/*` (re-encrypted with `sops rotate` before `zfs_passphrase` and the
-  Tang keys were first committed) ✅. Left: clan (check first that it accepts an `age1pq1` user key) and its
-  machine keys, OpenTofu and Flux files on `badele-pq`, then **new values** for the secrets already committed in
-  X25519 (git history keeps them): root passwords, `tofu_api_token`, OpenTofu state passphrase, API tokens ⬜.
+  recipient, and `sops updatekeys` keeps the data key (`sops rotate` makes a new one). Done: post-quantum admin key
+  `badele-pq` (pass `nix-homelab/age/badele-pq`), only recipient of `infra/proxmox/nodes/*` and `infra/network/*`
+  (re-encrypted with `sops rotate` before `zfs_passphrase` and the Tang keys were first committed) ✅. Reduced plan,
+  as hangar16, constellation, gagarin and later houston move to k3s (their secrets and machine keys retire with them,
+  nothing to migrate):
+  - soon ⬜: clan user `badele` on `badele-pq` only (`clan secrets users add-key`, `clan secrets key update`, check
+    with the PQ key alone, `remove-key`, then `sops rotate -i` on every `vars/**/secret` and `sops/secrets/*/secret`);
+    the `kubernetes/…` rule of `.sops.yaml` on `badele-pq` + Flux, files re-encrypted (`updatekeys` + `rotate`) ✅;
+    a **new Flux age key** on
+    k3s-priv-01 (the current one is in the git history, encrypted for the X25519 `badele`), then the Kubernetes
+    sops files re-encrypted for it;
+  - at each app migration ⬜: **new** secret values in k3s, never a copy of the old ones (still in the git history);
+  - remaining clan machines (s3-01, k3s-priv-01, badxps, airlock, cab1e) ⬜: new machine keys (`age-keygen -pq`,
+    `clan secrets machines add -f`, `just nixos-update`; their private keys are clan secrets encrypted for the
+    X25519 `badele`, even the PQ ones) and new values for the secrets that matter (passwords, tokens); clan
+    generates X25519 machine keys by default (`age-keygen` without `-pq`);
+  - OpenTofu rule on `badele-pq`, file re-encrypted ✅; new state passphrase (`just tofu-rotate-passphrase proxmox`,
+    the old one is in the git history) ⬜;
+  - later ⬜: new `root_password` and
+    `tofu_api_token` for pve-01; then remove `badele` from `keys.txt` and `.sops.yaml` (kept in pass to read the
+    old commits).
 - Additions to s3-01: disk monitoring (`smartd`), ZFS snapshots of `safe/var-lib`, Garage metrics in VictoriaMetrics.
 - Remove `nixpkgs-master` and `nixpkgs-victoriametrics` from the flake, then the `features/*` modules that became
   useless, along phase 3.

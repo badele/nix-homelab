@@ -1,8 +1,9 @@
 # sops rules for secrets that are NOT managed by clan.
 # clan vars (vars/, sops/) manage their own recipients and do not use this file.
 #
-# The admin key is the same as clan's (sops/users/badele/key.json):
-# a single age private key in ~/.config/sops/age/keys.txt decrypts both.
+# Two admin keys, both in ~/.config/sops/age/keys.txt (docs/INIT-CLAN-SETUP.md):
+# badele (X25519, clan's sops/users/badele/key.json, being retired) and
+# badele-pq (post-quantum), the only admin key of the rules below.
 keys:
   - &badele age15js628ku59g94njn0vup20r4xx34guesgsj5dqsken5hma2zqg2szjed66
   # Post-quantum admin key (age-keygen -pq), pass nix-homelab/age/badele-pq. Replaces badele
@@ -20,10 +21,11 @@ creation_rules:
           - *badele-pq
 
   # OpenTofu secrets, one file per hoster: state encryption passphrase…
+  # Read only by the admin workstation (env.sh): post-quantum key only
   - path_regex: infra/tofu/[^/]+/secrets\.sops\.yaml$
     key_groups:
       - age:
-          - *badele
+          - *badele-pq
 
   # Network devices (non-NixOS) secrets, one file per device: Tang keys of the RB4011…
   # Read only by the admin workstation: post-quantum key only
@@ -39,5 +41,5 @@ creation_rules:
     encrypted_regex: ^(data|stringData)$
     key_groups:
       - age:
-          - *badele
+          - *badele-pq
           - *flux-k3s-priv-01
