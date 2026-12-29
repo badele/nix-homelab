@@ -46,18 +46,20 @@ Remote servers                   NixOS + clan + comin (rootless podman for the a
 
 | Layer | Tool | Role | Pace | Deployment |
 |---|---|---|---|---|
-| 0. Home hypervisor | Proxmox: unattended ISO, **Ansible** (system), OpenTofu (API) | Install and configure the physical node | very rare | manual push (`just`) |
-| 1. Machines | **OpenTofu** (`bpg/proxmox`, `hcloud`…) | Create the empty machines and their resources (disk, network, IP, cloud firewall, public DNS, S3 bucket) | rare | manual push (`tofu plan` then `apply`) |
-| 2. NixOS base | flake + **clan**, stable branch | Install and configure NixOS **and k3s** | slow (lock ~ monthly) | `clan machines install/update` or comin |
-| 3. Platform and apps | k3s + **Flux** + Helm, Renovate | Everything running in the cluster | fast, per app | pull (Flux) |
-| S. Backups (cross-cutting) | **Garage** (S3) on s3-01 (HP MicroServer N40L), NixOS + clan on bare metal, **rclone** to the off-site S3 | Store the backups of every cluster, independently of pve-01 and k3s | rare | `clan machines update` |
+| 0. Prerequisites | Git, admin workstation (age keys from pass), Mikrotik routers, **Tang** on the rb4011 (disk unlock), off-site S3 | What must exist before anything can be rebuilt or decrypted | very rare | by hand (RouterOS scripts, `just mikrotik-tang-*`) |
+| 1. Bare metal | Proxmox: unattended ISO, **Ansible** (system), OpenTofu (API); **Garage** (S3) on s3-01 (HP MicroServer N40L), NixOS + clan on bare metal, **rclone** to the off-site S3 | Install and configure the physical nodes; store the backups of every cluster, independently of pve-01 and k3s | very rare | manual push (`just`, `clan machines update`) |
+| 2. Machines | **OpenTofu** (`bpg/proxmox`, `hcloud`…) | Create the empty machines and their resources (disk, network, IP, cloud firewall, public DNS, S3 bucket) | rare | manual push (`tofu plan` then `apply`) |
+| 3. NixOS base | flake + **clan**, stable branch | Install and configure NixOS **and k3s** | slow (lock ~ monthly) | `clan machines install/update` or comin |
+| 4. Platform | k3s + **Flux** + Helm, Traefik, Renovate | The shared cluster infrastructure | fast | pull (Flux) |
+| 5. Applications | Helm charts through Flux; NixOS services, rootless Podman | The apps and their data (restored from Garage) | fast, per app | pull (Flux) |
 
-Layer **S** is cross-cutting: it uses neither Proxmox (layer 0) nor OpenTofu (layer 1), only NixOS + clan directly on
+The layers are numbered in the **rebuild order** (README, « Stack »; « Rebuild » below): each one only needs the
+layers before it. Garage is in layer 1: it uses neither Proxmox nor OpenTofu (layer 2), only NixOS + clan directly on
 the physical machine, and it depends on no cluster. This is on purpose: it must keep working when pve-01 or k3s are
 down, since the restore starts from it. Details: section « S3 storage machine: s3-01 ».
 
 OpenTofu **does not install k3s**: it creates the machine on which clan then installs NixOS and k3s. The contract
-between layers 1 and 2 is minimal on purpose: *an x86_64 machine with a disk and root SSH access, under any Linux*.
+between layers 2 and 3 is minimal on purpose: *an x86_64 machine with a disk and root SSH access, under any Linux*.
 `clan machines install` (nixos-anywhere) boots with kexec from this Linux, partitions with disko and installs NixOS.
 
 The key point: **NixOS manages the machine and k3s, Flux manages everything running in k3s.** The app versions live in
@@ -73,7 +75,7 @@ The configuration of a machine is stored according to **the tool that manages it
 | clan / NixOS | `machines/<name>/` (sheet: `machines/<name>/README.md`) | s3-01, constellation, houston, gagarin |
 | Proxmox: unattended ISO, Ansible, OpenTofu (API) | `infra/proxmox/nodes/<name>/` (sheet, ISO, first-boot, secrets); Ansible variables in `infra/proxmox/ansible/host_vars/<name>.yml` | pve-01 |
 | VMs and LXCs created by OpenTofu | `infra/tofu/…`; plus `machines/<name>/` if clan installs NixOS in it | k3s-priv-01, k3s-pub-01 |
-| Network and devices | `infra/network/<name>/` (to come); today a simple row in the README | Mikrotik routers, ISP box |
+| Network and devices | `infra/network/<name>/` (sheet, RouterOS scripts, secrets); a row in the README | rb4011 (Tang), other Mikrotik router, ISP box |
 
 Rule: **`machines/` is reserved for clan.** Clan declares a machine for each subfolder of `machines/`
 (`clan-core/modules/clan/module.nix`): a folder for a non-NixOS machine would create a ghost machine there and break
@@ -133,6 +135,7 @@ In parallel, from phase 1 on: **Renovate + CI** (see « Ongoing » below).
 | Admin age key + offline copy | ✅ key · ⬜ offline copy to check |
 | Network: VLANs 254 lan, 240 mgmt, 244 infra, 32 dmz, 40 iot on the router; inter-VLAN firewall | ✅ VLANs · ⬜ inter-VLAN rules to formalize |
 | Current DNS (blocky, router) | ✅ |
+| Tang on the rb4011 router (disk unlock of the encrypted servers, [infra/network/rb4011](infra/network/rb4011/README.md)) | 🔧 |
 | NixOS 26.11 on every machine ([docs/NIXOS-UPGRADE.md](docs/NIXOS-UPGRADE.md)) | ✅ branch merged · ⬜ deployment on the remaining machines |
 | Off-site S3 account (provider to choose: Hetzner Object Storage, Backblaze B2…) | ⬜ |
 
@@ -144,7 +147,7 @@ routed.
 Two physical machines, independent of each other. s3-01 goes **first**: reinstalling pve-01 as Proxmox stops its
 current services, and their data must be backed up before.
 
-**0a. s3-01: backups (layer S) ✅ done (2026-12-23)**, see « S3 storage machine: s3-01 »
+**0a. s3-01: backups (layer 1) ✅ done (2026-12-23)**, see « S3 storage machine: s3-01 »
 
 | Step | State |
 |---|---|
@@ -158,7 +161,7 @@ Completion criterion: Garage answers in HTTPS on `garage.ma-cabane.net`, buckets
 The off-site copy and its restore test move to phase 2 (they wait for the off-site S3 account). The additions to
 s3-01 (`smartd`, ZFS snapshots) are in « Ongoing ».
 
-**0b. Proxmox on pve-01 ✅ done (2026-12-24)**, see « Layer 0: Proxmox »
+**0b. Proxmox on pve-01 ✅ done (2026-12-24)**, see « Layer 1: Proxmox »
 
 | Step | State |
 |---|---|
@@ -238,6 +241,18 @@ works with the manifests and the off-site backups.
 
 - **Renovate + CI** from phase 1 on: charts and images in `kubernetes/`, `appImage` pinned on the remote servers,
   monthly `flake.lock`, build of the machines and `clan vars check`.
+- Disk encryption of the servers (network-bound: Clevis in the initrd + Tang): Tang on the rb4011 router, VLAN infra
+  `192.168.244.253:7654` (`infra/network/rb4011/`) 🔧; pilot LUKS + Clevis on k3s-priv-01 (reinstall = phase 1
+  rebuild test) ⬜; then s3-01 (ZFS native encryption, after a verified backup) ⬜. pve-01: encrypted dataset
+  `rpool/encrypted` for every guest (storage `local-zfs-enc`), unlocked at boot by the same Tang (Ansible role
+  `zfs_encryption`, docs/PROXMOX.md « Encrypted storage ») 🔧, applied without reinstall, VM 101 moved; boot tests to finish.
+- Post-quantum sops 🔧: the repo is public, so the encrypted files can be harvested now and decrypted later. The admin
+  key `badele` and the clan machine keys except s3-01 and k3s-priv-01 are X25519; a file is as weak as its weakest
+  recipient. Done: post-quantum admin key `badele-pq` (pass `nix-homelab/age/badele-pq`), only recipient of
+  `infra/proxmox/nodes/*` and `infra/network/*` (re-encrypted with `sops rotate` before `zfs_passphrase` and the
+  Tang keys were first committed) ✅. Left: clan (check first that it accepts an `age1pq1` user key) and its
+  machine keys, OpenTofu and Flux files on `badele-pq`, then **new values** for the secrets already committed in
+  X25519 (git history keeps them): root passwords, `tofu_api_token`, OpenTofu state passphrase, API tokens ⬜.
 - Additions to s3-01: disk monitoring (`smartd`), ZFS snapshots of `safe/var-lib`, Garage metrics in VictoriaMetrics.
 - Remove `nixpkgs-master` and `nixpkgs-victoriametrics` from the flake, then the `features/*` modules that became
   useless, along phase 3.
@@ -272,7 +287,7 @@ works with the manifests and the off-site backups.
 | **SOPS + age** for the k8s secrets | No infrastructure, same admin key as clan and Proxmox | **OpenBao**: later, only for dynamic secrets (see Security) |
 | **Dokploy / Coolify** | — | PaaS based on root Docker, state in their database and not in Git, competing with the shared base. Possibly as a sandbox on a delegated subdomain |
 
-## Layer 0: Proxmox (home hypervisor)
+## Layer 1: Proxmox (home hypervisor)
 
 ### Automated Proxmox installation (bare metal)
 
@@ -342,7 +357,7 @@ Points of attention:
   Ansible** (neither state nor plan for the VMs), **everything by reinstallation** (each setting would stop all the
   VMs).
 
-## Layer 1: machines (OpenTofu)
+## Layer 2: machines (OpenTofu)
 
 OpenTofu creates the empty machines, whatever the hoster. It replaces the current `terraform/` folder (whose committed
 `terraform.tfstate` must be moved out of the repo).
@@ -360,7 +375,7 @@ machine. No shared module as long as there is a single hoster. Details:
 | | Proxmox (home) | Hetzner (cloud) |
 |---|---|---|
 | Provider | `bpg/proxmox` (API token created on the node) | `hetznercloud/hcloud` (API token of the project) |
-| Machine | UEFI VM, virtio disk on `local-zfs`, **a single** NIC, on the bridge of its VLAN (`br-<vlan>`), fixed MAC; the other VLANs go through the router; boots on a Debian cloud image (cloud-init: SSH key, fixed IP), replaced by clan | x86 cloud server, base Debian image (replaced by clan) |
+| Machine | UEFI VM, virtio disk on `local-zfs-enc` (encrypted), **a single** NIC, on the bridge of its VLAN (`br-<vlan>`), fixed MAC; the other VLANs go through the router; boots on a Debian cloud image (cloud-init: SSH key, fixed IP), replaced by clan | x86 cloud server, base Debian image (replaced by clan) |
 | Around | LXC `dns-01`, VM `gpu-01` (ollama), pools, VM firewall | Hetzner firewall, private network, public DNS, Object Storage / Storage Box for the backups |
 | Output | IP of the machine (`just tofu proxmox output vms`) → `clan machines install` | same |
 
@@ -374,7 +389,7 @@ Rules:
 
 ## Hosters: Proxmox or cloud
 
-Only layer 1 changes. NixOS, k3s and Flux are identical. The cloud is **not** the main target (the public services
+Only layer 2 changes. NixOS, k3s and Flux are identical. The cloud is **not** the main target (the public services
 are on the fiber line, see Public and private clusters): it is used for **disaster recovery** and **off-site
 backups**.
 
@@ -400,7 +415,7 @@ Principles:
 
 Two independent single-node k3s, each in its own VM on pve-01, on different VLANs thanks to the per-VLAN bridges of
 Proxmox (`br-dmz`, `br-infra`). Later, the public cluster can move to a dedicated physical machine without changing
-anything above layer 1.
+anything after layer 2.
 
 | | `k3s-pub-01` | `k3s-priv-01` |
 |---|---|---|
@@ -480,7 +495,7 @@ Rule: **one cluster per site and per trust level**. A new local machine joins th
 and taints** (`services.k3s.nodeLabel` / `nodeTaint`), not one more cluster. With `local-path`, an app stays tied to
 the disk of its node. A disposable **lab** cluster remains possible to test the upgrades.
 
-## Layer 2: NixOS base
+## Layer 3: NixOS base
 
 - **Stable branch** (`nixos-26.11`) for every machine, with a `nixpkgs-unstable` overlay for the few packages that
   must move faster. Upgrade procedure: [docs/NIXOS-UPGRADE.md](docs/NIXOS-UPGRADE.md).
@@ -521,9 +536,9 @@ decrypts them by itself. Three conditions:
 Private repo: comin (and Flux) need a read-only deploy key, declared as a clan var.
 
 Proxmox is not NixOS, so it has no clan vars. Its secrets are in **sops + age**, one file per node
-(`infra/proxmox/nodes/<node>/secrets.sops.yaml`), with the same admin key as clan (rule in `.sops.yaml`).
+(`infra/proxmox/nodes/<node>/secrets.sops.yaml`), with the post-quantum admin key `badele-pq` (rule in `.sops.yaml`).
 
-## Layer 3: k3s + Flux + Helm
+## Layers 4 and 5: k3s + Flux + Helm
 
 ### k3s installed by NixOS
 
@@ -784,18 +799,27 @@ Same order as the build (see « Build phases »). To rebuild from scratch, only 
 | What | Where | Content |
 |---|---|---|
 | **Git** | GitHub or a forge outside pve-01 | Proxmox, OpenTofu, NixOS, k3s, Flux, every app |
-| **Admin age key** | Admin workstation + offline copy (paper, YubiKey, safe) | Decrypts clan vars, Proxmox sops, OpenTofu sops, Flux sops |
+| **Admin age keys** | Admin workstation + offline copy (paper, YubiKey, safe, pass) | `badele`: clan vars, OpenTofu sops, Flux sops; `badele-pq` (post-quantum): Proxmox and network sops |
 | **Backups** | Storage outside pve-01 | App volumes, Postgres databases (and OpenTofu state if S3 backend) |
 
-| Step | Action | Tool | Indicative duration |
-|---|---|---|---|
-| 1 | Install Proxmox (home only) | Unattended ISO (`just pve-iso`, `just pve-usb-write`) | ~15 min |
-| 2 | Create the empty machine | OpenTofu (`bpg/proxmox` or `hcloud`) | ~2 min |
-| 3 | Install NixOS + k3s | `clan machines install` | ~10 min |
-| 4 | Flux redeploys everything from Git | `manifests` (Flux bootstrap) | ~10 min |
-| 5 | Restore the data | VolSync (populator or direct restore), CloudNativePG `recovery` ([docs/K3S-BACKUP.md](docs/K3S-BACKUP.md)) | depends on the volume |
+Crash recovery, by layer (README, « Stack »): a layer starts only once the previous one is checked.
 
-Target: a `just rebuild <cluster>` recipe chaining steps 2 to 4 (`tofu apply` in the right folder, then
+| Layer | Action | Tool | Indicative duration |
+|---|---|---|---|
+| 0 | Admin workstation: clone the repo, devshell, age keys from pass (`badele`, `badele-pq`: [docs/INIT-CLAN-SETUP.md](docs/INIT-CLAN-SETUP.md)), YubiKey | git, pass | ~15 min |
+| 0 | Network: Mikrotik routers (VLANs, firewall, DNS); configured by hand today, no RouterOS export in the repo yet ⬜ | RouterOS | depends |
+| 0 | **Tang** on the rb4011: `container` package, `network.rsc`, `just mikrotik-tang-image` / `upload`, `tang.rsc` (same keys from sops: the servers unlock without being bound again) | RouterOS, just ([infra/network/rb4011](infra/network/rb4011/README.md)) | ~20 min |
+| 1 | s3-01 (Garage), then its buckets from the off-site S3 if its disks are lost | `clan machines install`, rclone | depends on the volume |
+| 1 | Proxmox: install, `pve-configure` (encrypted dataset, sealed against Tang) | Unattended ISO, Ansible ([docs/PROXMOX.md](docs/PROXMOX.md)) | ~15 min |
+| 2 | Create the empty machines | OpenTofu (`bpg/proxmox` or `hcloud`) | ~2 min |
+| 3 | Install NixOS + k3s | `clan machines install` (`just nixos-install`) | ~10 min |
+| 4 | Flux redeploys the shared infrastructure from Git | `manifests` (Flux bootstrap) | ~10 min |
+| 5 | Flux redeploys the apps; restore the data from Garage | VolSync (populator or direct restore), CloudNativePG `recovery` ([docs/K3S-BACKUP.md](docs/K3S-BACKUP.md)) | depends on the volume |
+
+Tang down and no time to rebuild it: every encrypted server can be unlocked with its passphrase (sops), e.g.
+`just pve-unlock <node>`.
+
+Target: a `just rebuild <cluster>` recipe chaining layers 2 to 4 (`tofu apply` in the right folder, then
 `clan machines install`).
 
 ## Security

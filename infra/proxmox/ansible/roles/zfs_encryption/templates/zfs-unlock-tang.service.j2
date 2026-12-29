@@ -1,0 +1,15 @@
+# Managed by Ansible (infra/proxmox/ansible, role zfs_encryption)
+[Unit]
+Description=Unlock {{ pve_zfs_encryption_dataset }} with Clevis + Tang
+Wants=network-online.target
+After=network-online.target zfs-import.target zfs-mount.service
+# Before the guests start (onboot VMs/LXCs) and before the storage is scanned
+Before=pve-guests.service pvestatd.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/zfs-unlock-tang
+
+[Install]
+WantedBy=multi-user.target

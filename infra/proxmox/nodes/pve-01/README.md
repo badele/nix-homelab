@@ -32,11 +32,12 @@ to pve-01.
 | NIC selection                             | `filter.ID_NET_NAME_MAC = "*4cea416a9ad1"`                                    | `answer.toml.tmpl`                                       |
 | Disk / ZFS                                | `nvme0n1`, `raid0`, lz4, ashift 12                                            | `answer.toml.tmpl`                                       |
 | ZFS ARC                                   | 4 GiB                                                                         | `answer.toml.tmpl`, `../../ansible/host_vars/pve-01.yml` |
+| Encrypted storage                         | `rpool/encrypted` → storage `local-zfs-enc` (all VM disks), unlocked at boot by Tang `http://192.168.240.253:7654` | `../../ansible/host_vars/pve-01.yml`, `infra/tofu/proxmox/storage.tf` |
 | GPU passthrough                           | off (`pve_gpu_passthrough_ids: []`) until `gpu-01` exists                     | `../../ansible/host_vars/pve-01.yml`                     |
 | Laptop block                              | lid switch ignored, wifi (`iwlwifi`) and bluetooth (`btusb`) blacklisted      | `first-boot.sh`                                          |
 
 Secrets: [secrets.sops.yaml](./secrets.sops.yaml) (`root_password`,
-`root_password_hash`, `tofu_api_token`). Show them with
+`root_password_hash`, `tofu_api_token`, `zfs_passphrase`). Show them with
 `just pve-decrypt pve-01`.
 
 ## Network
@@ -72,8 +73,9 @@ Web UI: `https://192.168.240.16:8006` (user `root`, realm _Linux PAM_).
 
 ## (Re)install
 
-The disk is wiped. Nothing to save today (no VM yet); once VMs exist, they are
-disposable (OpenTofu + clan rebuild them, data is in s3-01).
+The disk is wiped, VM disks included (k3s-priv-01): OpenTofu and clan rebuild
+the VMs, but what lives only on their disk is lost. Tang must answer on
+`http://192.168.240.253:7654` before step 5.
 
 ```bash
 # 1. ISO with the current answer.toml / first-boot.sh, then the USB key
@@ -93,9 +95,20 @@ ssh root@192.168.240.16 'hostname -f; pveversion; ip route | head -1'
 #    expected: pve-01.ma-cabane.net, pve-manager/9.x, default via 192.168.240.254
 
 # 5. Update (reboots if a new kernel is installed), then configure
+#    (creates the encrypted dataset; zfs_passphrase set once, kept across reinstalls)
+just pve-set-zfs-passphrase pve-01      # first time only
 just pve-upgrade pve-01
 just pve-configure pve-01 --check --diff
 just pve-configure pve-01
+
+# 6. Storage local-zfs-enc and the VMs (infra/tofu/proxmox)
+#    the state still lists the old VMs: the plan creates them again
+just tofu proxmox plan
+just tofu proxmox apply
+git add infra/tofu/proxmox/terraform.tfstate
+
+# 7. NixOS on each VM again (docs/PROXMOX-VM.md)
+just nixos-install k3s-priv-01 debian@192.168.244.48
 ```
 
 The root password is kept across reinstalls (it lives in `secrets.sops.yaml`);
@@ -110,14 +123,16 @@ just pve-upgrade pve-01                              # dist-upgrade + reboot if 
 just pve-upgrade pve-01 -e pve_upgrade_reboot=false  # no reboot (VMs keep running)
 ```
 
-A reboot stops the VMs of the node: once VMs run here, upgrade when a short
-outage is acceptable.
+A reboot stops the VMs of the node: upgrade when a short outage is acceptable.
+They start again only once the encrypted dataset is unlocked by Tang (router
+rb4011); Tang down → manual unlock, see docs/PROXMOX.md « Encrypted storage ».
 
 ## Checks
 
 ```bash
 ssh root@192.168.240.16 'pveversion; zpool status -x; ip -br addr; ip route'
 ssh root@192.168.240.16 'systemctl show -p Result pve-net-guard proxmox-first-boot'
+ssh root@192.168.240.16 'zfs get -H keystatus rpool/encrypted; systemctl is-active zfs-unlock-tang; pvesm status'
 sops -d --extract '["tofu_api_token"]' infra/proxmox/nodes/pve-01/secrets.sops.yaml >/dev/null && echo "token stored"
 ```
 

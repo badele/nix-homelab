@@ -1,7 +1,7 @@
 # Layered view of the homelab stack (README.md, « Stack »)
 # Rendered by: just doc-diagrams -> docs/imgs/stack.svg
-# Layers: INFRA.md (0 bare metal, 1 machines, 2 NixOS, 3 k3s + Flux); the backups
-# (layer S, Garage on s3-01) are a NixOS machine on bare metal
+# Read from top to bottom: the rebuild order after a crash (INFRA.md, « Layers »
+# and « Rebuild »). Each layer only needs the layers above it.
 # Colors are explicit (fill and font): the same in light and dark mode.
 
 vars: {
@@ -39,19 +39,49 @@ classes: {
   }
 }
 
-grid-rows: 5
+grid-rows: 6
 grid-gap: 14
 
-apps: "Applications" {
+prereq: "0 · Prerequisites (outside the stack)" {
   class: band
   grid-columns: 5
-  style.fill: "#e8796a"
-  k8s-apps: "Apps in k3s\n(Helm, via Flux)" {class: tool; icon: ${si}/kubernetes.svg}
-  nixos-svc: "NixOS services" {class: tool; icon: ${si}/nixos.svg}
-  podman: "Podman rootless" {class: tool; icon: ${si}/podman.svg}
+  style.fill: "#a8d8b9"
+  git: "Git repository\n(GitHub)" {class: tool; icon: ${si}/git.svg}
+  admin: "Admin workstation\n(age keys, YubiKey)" {class: tool; icon: ${ti}/device-laptop.svg}
+  routers: "Mikrotik routers\n(VLANs, firewall)" {class: tool; icon: ${si}/mikrotik.svg}
+  tang: "Tang on rb4011\n(disk unlock)" {class: tool; icon: ${ti}/lock-open.svg}
+  offsite: "Off-site S3\n(backup copy)" {class: tool; icon: ${ti}/cloud-upload.svg}
 }
 
-platform: "Platform (Kubernetes)" {
+metal: "1 · Bare metal" {
+  class: band
+  grid-columns: 5
+  style.fill: "#86c2f2"
+  proxmox: "Proxmox VE\n(ISO, Ansible)" {class: tool; icon: ${si}/proxmox.svg}
+  garage: "Garage S3 backups\n(s3-01, NixOS)" {class: tool; icon: ${di}/garage.png}
+  hosts: "Servers, laptops,\nRaspberry Pi (NixOS)" {class: tool; icon: ${ti}/server.svg}
+}
+
+machines: "2 · Machines" {
+  class: band
+  grid-columns: 5
+  style.fill: "#b9a3e3"
+  tofu: "OpenTofu" {class: tool; icon: ${si}/opentofu.svg}
+  vm: "Proxmox VMs" {class: tool; icon: ${si}/proxmox.svg}
+  cloud: "Hetzner Cloud" {class: tool; icon: ${si}/hetzner.svg}
+}
+
+os: "3 · Operating system" {
+  class: band
+  grid-columns: 5
+  style.fill: "#f3a35f"
+  nixos: "NixOS (flake)" {class: tool; icon: ${si}/nixos.svg}
+  clan: "clan\n(install, update)" {class: tool; icon: ${ti}/users-group.svg}
+  disko: "disko (disks)" {class: tool; icon: ${ti}/database.svg}
+  sops: "sops / age\n(secrets)" {class: tool; icon: ${ti}/key.svg}
+}
+
+platform: "4 · Platform (Kubernetes)" {
   class: band
   grid-columns: 5
   style.fill: "#f0cf5c"
@@ -62,30 +92,12 @@ platform: "Platform (Kubernetes)" {
   renovate: "Renovate" {class: tool; icon: ${si}/renovate.svg}
 }
 
-os: "Operating system" {
+apps: "5 · Applications" {
   class: band
   grid-columns: 5
-  style.fill: "#f3a35f"
-  nixos: "NixOS (flake)" {class: tool; icon: ${si}/nixos.svg}
-  clan: "clan\n(install, update)" {class: tool; icon: ${ti}/users-group.svg}
-  disko: "disko (disks)" {class: tool; icon: ${ti}/database.svg}
-  sops: "sops / age\n(secrets)" {class: tool; icon: ${ti}/key.svg}
-}
-
-machines: "Machines" {
-  class: band
-  grid-columns: 5
-  style.fill: "#b9a3e3"
-  tofu: "OpenTofu" {class: tool; icon: ${si}/opentofu.svg}
-  vm: "Proxmox VMs" {class: tool; icon: ${si}/proxmox.svg}
-  cloud: "Hetzner Cloud" {class: tool; icon: ${si}/hetzner.svg}
-}
-
-metal: "Bare metal" {
-  class: band
-  grid-columns: 5
-  style.fill: "#86c2f2"
-  proxmox: "Proxmox VE\n(ISO, Ansible)" {class: tool; icon: ${si}/proxmox.svg}
-  hosts: "Servers, laptops,\nRaspberry Pi (NixOS)" {class: tool; icon: ${ti}/server.svg}
-  garage: "Garage S3 backups\n(s3-01, NixOS)" {class: tool; icon: ${di}/garage.png}
+  style.fill: "#e8796a"
+  k8s-apps: "Apps in k3s\n(Helm, via Flux)" {class: tool; icon: ${si}/kubernetes.svg}
+  nixos-svc: "NixOS services" {class: tool; icon: ${si}/nixos.svg}
+  podman: "Podman rootless" {class: tool; icon: ${si}/podman.svg}
+  restore: "Data restored\nfrom Garage" {class: tool; icon: ${ti}/database.svg}
 }

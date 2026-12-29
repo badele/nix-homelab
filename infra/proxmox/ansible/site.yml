@@ -2,6 +2,8 @@
 # only bootstraps the node (mgmt IP, repositories, network guard); this
 # playbook then owns the network (role network); the Proxmox
 # API objects (storages, firewall, VMs…) by OpenTofu (infra/tofu/proxmox).
+# Role zfs_encryption creates the encrypted dataset that OpenTofu then declares
+# as a storage: run the playbook before tofu apply.
 - name: Configure Proxmox nodes
   hosts: pve
   roles:
@@ -9,6 +11,9 @@
       tags: [network]
     - role: base
       tags: [base]
+    - role: zfs_encryption
+      tags: [zfs-encryption]
+      when: pve_zfs_encryption_tang_url is not none
     - role: tofu_access
       tags: [tofu]
     - role: gpu_passthrough

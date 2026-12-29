@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Managed by Ansible (infra/proxmox/ansible, role zfs_encryption)
+# Manual unlock of {{ pve_zfs_encryption_dataset }}, when the boot unlock gave up
+# (Tang down at boot), then start of the onboot guests that are not running.
+#   from the workstation: just pve-unlock <node>   (passphrase from sops, on stdin)
+#   on the node:          pve-zfs-unlock           (Tang, else asks the passphrase)
+set -euo pipefail
+ds="{{ pve_zfs_encryption_dataset }}"
+
+if [ "$(zfs get -H -o value keystatus "$ds")" = "available" ]; then
+  echo "$ds already unlocked"
+elif clevis decrypt < /etc/zfs/encrypted.jwe 2>/dev/null | zfs load-key "$ds" 2>/dev/null; then
+  echo "$ds unlocked with Tang"
+else
+  echo "Tang unreachable, passphrase of $ds:" >&2
+  zfs load-key "$ds"    # passphrase on stdin, or typed on the terminal
+  echo "$ds unlocked with the passphrase"
+fi
+zfs mount -a
+
+# The boot unit failed when Tang was down: run it again, it now only checks and mounts
+systemctl restart zfs-unlock-tang
+
+# Onboot guests (onboot=1) that are not running; running ones are left alone
+pvesh create "/nodes/$(hostname)/startall"
+qm list

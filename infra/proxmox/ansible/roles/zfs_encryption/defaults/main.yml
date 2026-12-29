@@ -1,0 +1,20 @@
+# Encrypted ZFS dataset for the guests (VM disks, LXC root dirs), unlocked at
+# boot by Clevis + Tang; the passphrase stays the manual fallback.
+# Enable per node in host_vars: pve_zfs_encryption_tang_url.
+pve_zfs_encryption_tang_url: null
+
+# Created under the installer pool; OpenTofu declares it as the Proxmox storage
+# local-zfs-enc (infra/tofu/proxmox/storage.tf).
+pve_zfs_encryption_dataset: rpool/encrypted
+
+# Passphrase: sops file of the node, key zfs_passphrase (just pve-set-zfs-passphrase <node>)
+pve_zfs_encryption_secrets_file: "{{ playbook_dir }}/../nodes/{{ inventory_hostname }}/secrets.sops.yaml"
+pve_zfs_encryption_secrets_key: zfs_passphrase
+
+# Tang keys file of the router (only the key names are read: they are the
+# thumbprints, kept in clear by sops). Used to check the key advertised by Tang.
+pve_zfs_encryption_tang_keys_file: "{{ playbook_dir }}/../../network/rb4011/secrets.sops.yaml"
+
+# How long the boot unlock waits for Tang (network and router coming up)
+pve_zfs_encryption_unlock_attempts: 120 # 10 min
+pve_zfs_encryption_unlock_delay: 5 # seconds

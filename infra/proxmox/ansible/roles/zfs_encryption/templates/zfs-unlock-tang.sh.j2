@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Managed by Ansible (infra/proxmox/ansible, role zfs_encryption)
+# Unlocks {{ pve_zfs_encryption_dataset }} at boot: the passphrase is sealed
+# against Tang ({{ pve_zfs_encryption_tang_url }}) in /etc/zfs/encrypted.jwe.
+# Fallback when Tang cannot be reached (docs/PROXMOX.md, « Encrypted storage »):
+#   just pve-unlock <node> (workstation), or pve-zfs-unlock on the node
+set -uo pipefail
+ds="{{ pve_zfs_encryption_dataset }}"
+
+if [ "$(zfs get -H -o value keystatus "$ds")" != "available" ]; then
+  for i in $(seq {{ pve_zfs_encryption_unlock_attempts }}); do
+    if clevis decrypt < /etc/zfs/encrypted.jwe | zfs load-key "$ds"; then
+      echo "$ds unlocked with Tang (attempt $i)"
+      break
+    fi
+    sleep {{ pve_zfs_encryption_unlock_delay }}
+  done
+fi
+
+if [ "$(zfs get -H -o value keystatus "$ds")" != "available" ]; then
+  echo "$ds still locked: Tang unreachable. Manual unlock: just pve-unlock <node> (workstation), or pve-zfs-unlock on the node" >&2
+  exit 1
+fi
+zfs mount -a

@@ -3,7 +3,7 @@
 This document explains how to connect to a k3s cluster of the homelab and use it
 day to day with **kubectl** and **k9s**. It applies to every cluster
 (`k3s-priv-01`, `k3s-pub-01`, `k3s-cloud-01`). Architecture:
-[INFRA.md](../INFRA.md) (« Layer 3: k3s + Flux + Helm »). Backups:
+[INFRA.md](../INFRA.md) (« Layers 4 and 5: k3s + Flux + Helm »). Backups:
 [K3S-BACKUP.md](./K3S-BACKUP.md).
 
 > Status: k3s runs on `k3s-priv-01`, network isolation validated; Flux applies

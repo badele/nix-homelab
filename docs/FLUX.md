@@ -9,7 +9,7 @@ application, add a secret, follow, suspend, roll back, troubleshoot.
   [features/k3s.md](./features/k3s.md), « Flux (optional) ».
 - Access to a cluster (kubeconfig, kubectl, k9s):
   [K3S-ACCESS.md](./K3S-ACCESS.md).
-- Architecture and choices: [INFRA.md](../INFRA.md), « Layer 3: k3s + Flux +
+- Architecture and choices: [INFRA.md](../INFRA.md), « Layers 4 and 5: k3s + Flux +
   Helm ».
 
 ## How it works

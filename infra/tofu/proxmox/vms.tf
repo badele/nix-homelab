@@ -10,7 +10,7 @@ locals {
       vm_id     = 101
       cores     = 4
       memory    = 10240 # MiB
-      disk_size = 100   # GiB, thin provisioned on local-zfs
+      disk_size = 100   # GiB, thin provisioned on local-zfs-enc
       tags      = ["k3s", "private"]
       nics = [
         { bridge = "br-infra", address = "192.168.244.48/24", gateway = "192.168.244.254" },
@@ -49,13 +49,13 @@ resource "proxmox_virtual_environment_vm" "nixos" {
   }
 
   efi_disk {
-    datastore_id      = "local-zfs"
+    datastore_id      = proxmox_storage_zfspool.encrypted.id
     type              = "4m"
     pre_enrolled_keys = false # no Secure Boot (NixOS)
   }
 
   disk {
-    datastore_id = "local-zfs"
+    datastore_id = proxmox_storage_zfspool.encrypted.id
     interface    = "scsi0"
     import_from  = proxmox_download_file.debian_cloud.id
     size         = each.value.disk_size
@@ -86,7 +86,7 @@ resource "proxmox_virtual_environment_vm" "nixos" {
 
   # Only used by the Debian bootstrap image, ignored by NixOS.
   initialization {
-    datastore_id = "local-zfs"
+    datastore_id = proxmox_storage_zfspool.encrypted.id
 
     dns {
       servers = local.dns_servers

@@ -43,7 +43,7 @@
 each cluster is a **single node** k3s server in its own VM: `k3s-priv-01`
 (internal applications, INFRA VLAN), later `k3s-pub-01` (DMZ). NixOS installs
 and configures k3s; the applications are deployed by Flux from `kubernetes/`
-(see [INFRA.md](../../INFRA.md), « Layer 3: k3s + Flux + Helm »). Daily use
+(see [INFRA.md](../../INFRA.md), « Layers 4 and 5: k3s + Flux + Helm »). Daily use
 (kubectl, k9s): [K3S-ACCESS.md](../K3S-ACCESS.md).
 
 ## How it is deployed

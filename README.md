@@ -1,4 +1,3 @@
----
 <div align="center">
 <h1>
 <img src="./docs/imgs/nix-homelab-logo.png"/>
@@ -14,6 +13,7 @@ servers, desktops, and network devices.
 <a target="_blank" href="https://github.com/badele/nix-homelab">Home</a> | <a target="_blank" href="docs/all-features.md">All homelab features</a> | <a target="_blank" href="https://labrique.ma-cabane.eu/">Public Server</a> | <a target="_blank" href="https://lampiotes.ma-cabane.eu/d/2cd7b23e-e05f-4c13-99aa-bbc1e323337c/attack?var-interval=1h&orgId=1&from=now-24h&to=now&timezone=browser&refresh=1m">Grafana Dashboard</a>
 </p>
 </div>
+
 ---
 
 ### What is this?
@@ -29,23 +29,27 @@ possible.
 ### 🧱 Stack
 
 <p align="center">
-<img src="./docs/imgs/stack.svg" alt="Homelab stack: bare metal, machines, operating system, platform, applications" width="800"/>
+<img src="./docs/imgs/stack.svg" alt="Homelab stack, in rebuild order: prerequisites, bare metal, machines, operating system, platform, applications" width="800"/>
 </p>
 
-Each layer is built by the tools of the layer below, from Git:
+Read from top to bottom: it is the **rebuild order after a crash**. Each layer
+is built by the tools of the layers above it, from Git:
 
-| Layer | Tools | Doc |
-|---|---|---|
-| **Applications** | Helm charts deployed by Flux in k3s; NixOS services and rootless Podman on the other machines | [All features](./docs/all-features.md) |
-| **Platform** | k3s (installed by NixOS), Flux (GitOps), Helm, Traefik, Renovate | [k3s](./docs/features/k3s.md), [K3S-ACCESS](./docs/K3S-ACCESS.md) |
-| **Operating system** | NixOS, clan (install and update), disko (disks), sops / age (secrets) | [ADD-MACHINE](./docs/ADD-MACHINE.md) |
-| **Machines** | OpenTofu creates the empty VMs on Proxmox (later Hetzner Cloud) | [PROXMOX-VM](./docs/PROXMOX-VM.md) |
-| **Bare metal** | Proxmox VE (unattended ISO, Ansible); NixOS directly on servers, laptops, Raspberry Pi | [PROXMOX](./docs/PROXMOX.md) |
+| Layer | Tools | Depends on | Doc |
+|---|---|---|---|
+| **0. Prerequisites** | Git repository; admin workstation (age keys `badele` and `badele-pq`, YubiKey SSH key, devshell); Mikrotik routers (VLANs, firewall, DNS); **Tang** on the rb4011 router (disk unlock); off-site S3 | nothing: restored by hand (pass, offline copy, RouterOS scripts) | [INIT-CLAN-SETUP](./docs/INIT-CLAN-SETUP.md), [rb4011](./infra/network/rb4011/README.md) |
+| **1. Bare metal** | Proxmox VE (unattended ISO, Ansible, encrypted dataset unlocked by Tang); **Garage** S3 backups on `s3-01` (NixOS); NixOS directly on servers, laptops, Raspberry Pi | 0 (Tang, keys, network); Garage from the off-site S3 | [PROXMOX](./docs/PROXMOX.md), [Garage](./docs/features/garage.md) |
+| **2. Machines** | OpenTofu creates the empty VMs on Proxmox (later Hetzner Cloud) | 1 (Proxmox, storage `local-zfs-enc`) | [PROXMOX-VM](./docs/PROXMOX-VM.md) |
+| **3. Operating system** | NixOS, clan (install and update), disko (disks), sops / age (secrets) | 2 | [ADD-MACHINE](./docs/ADD-MACHINE.md) |
+| **4. Platform** | k3s (installed by NixOS), Flux (GitOps), Helm, Traefik, Renovate | 3 | [k3s](./docs/features/k3s.md), [K3S-ACCESS](./docs/K3S-ACCESS.md) |
+| **5. Applications** | Helm charts deployed by Flux in k3s; NixOS services and rootless Podman on the other machines; data restored from Garage | 4, and 1 (Garage) for the data | [All features](./docs/all-features.md) |
 
-Backups: Garage S3 on `s3-01`, NixOS on bare metal, independent of Proxmox and
-k3s, then rclone to an off-site S3 ([Garage](./docs/features/garage.md)).
+Garage is in layer 1 on purpose: a NixOS machine on bare metal, independent of
+Proxmox and k3s, so the restore can start from it when they are down. It
+replicates to an off-site S3 with rclone.
 
-How to build a stack, step by step: [docs/STACK.md](./docs/STACK.md). Full
+How to build a stack, step by step: [docs/STACK.md](./docs/STACK.md). Crash
+recovery, in this order: [INFRA.md](./INFRA.md), « Rebuild ». Full
 architecture and roadmap: [INFRA.md](./INFRA.md). Diagram source:
 [docs/stack.d2](./docs/stack.d2) (`just doc-diagrams`).
 
@@ -108,6 +112,12 @@ since a stolen machine may still contain sensitive data.
 server and provides core services such as DNS ad blocking for the local
 network. After a power outage, it must be able to boot automatically without
 requiring a manual passphrase entry.
+
+Servers that must also come back alone after a power outage use network-bound
+disk encryption: Clevis, in their initrd, unlocks the disk by asking the Tang
+server of the bedroom router ([infra/network/rb4011](./infra/network/rb4011/README.md)).
+At home the server boots unattended; away from the home network (stolen), Tang
+cannot be reached and the passphrase is asked for, as on the desktops.
 
 ### 📦 Services & Applications
 
@@ -537,9 +547,9 @@ List maintained by hand:
     </tr>
     <tr>
         <td><img width="32" src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/mikrotik.png"></td>
-        <td>router-ladbedroom&nbsp;(192.168.254.253)</td>
+        <td><a href="./infra/network/rb4011/README.md">router-ladbedroom</a>&nbsp;(192.168.254.253)</td>
         <td>MikroTik</td>
-        <td>Bedroom mikrotik router</td>
+        <td>Bedroom mikrotik router (RB4011), Tang server for the disk encryption</td>
     </tr>
     <tr>
         <td><img width="32" src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/mikrotik.png"></td>

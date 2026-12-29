@@ -1,0 +1,198 @@
+# Encrypted ZFS dataset for the guests, unlocked at boot by Clevis + Tang.
+# The passphrase never touches the node disk: it goes through stdin only
+# (zfs create / load-key, clevis encrypt). /etc/zfs/encrypted.jwe is the
+# passphrase sealed against Tang: useless without Tang.
+
+- name: Install Clevis (Tang pin)
+  ansible.builtin.apt:
+    name: [clevis, jose, curl]
+    state: present
+
+- name: Read the passphrase (sops, admin machine)
+  ansible.builtin.command:
+    argv:
+      - sops
+      - --decrypt
+      - --extract
+      - '["{{ pve_zfs_encryption_secrets_key }}"]'
+      - "{{ pve_zfs_encryption_secrets_file }}"
+  delegate_to: localhost
+  become: false
+  register: zfs_passphrase
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  no_log: true
+
+- name: Passphrase missing
+  ansible.builtin.fail:
+    msg: >-
+      {{ pve_zfs_encryption_secrets_key }} not found in {{ pve_zfs_encryption_secrets_file }}:
+      run just pve-set-zfs-passphrase {{ inventory_hostname }}
+  when: zfs_passphrase.rc != 0 or zfs_passphrase.stdout | length == 0
+
+- name: Read the dataset state
+  ansible.builtin.command: zfs get -H -o value keystatus {{ pve_zfs_encryption_dataset }}
+  register: zfs_keystatus
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Create the encrypted dataset
+  ansible.builtin.command:
+    argv:
+      - zfs
+      - create
+      - -o
+      - encryption=aes-256-gcm
+      - -o
+      - keyformat=passphrase
+      - -o
+      - keylocation=prompt
+      - "{{ pve_zfs_encryption_dataset }}"
+    stdin: "{{ zfs_passphrase.stdout }}"
+  when: zfs_keystatus.rc != 0
+  changed_when: true
+  no_log: true
+
+- name: Load the key (dataset locked)
+  ansible.builtin.command:
+    argv: [zfs, load-key, "{{ pve_zfs_encryption_dataset }}"]
+    stdin: "{{ zfs_passphrase.stdout }}"
+  when: zfs_keystatus.rc == 0 and zfs_keystatus.stdout != 'available'
+  changed_when: true
+  no_log: true
+
+- name: Mount the dataset
+  ansible.builtin.command: zfs mount -a
+  when: zfs_keystatus.rc != 0 or zfs_keystatus.stdout != 'available'
+  changed_when: true
+
+# Tang check: the thumbprint of the signing key advertised by Tang must be one
+# of the key names of the router sops file (no trust on first use).
+# A dry run (--check) does not install jose: the check is skipped until then.
+- name: Look for jose
+  ansible.builtin.stat:
+    path: /usr/bin/jose
+  register: zfs_jose_bin
+
+- name: Tang check skipped (dry run, jose not installed yet)
+  ansible.builtin.debug:
+    msg: "jose is installed by the real run: the Tang key at {{ pve_zfs_encryption_tang_url }} is checked then."
+  when: ansible_check_mode and not zfs_jose_bin.stat.exists
+
+- name: Read the signing key thumbprints advertised by Tang
+  ansible.builtin.shell: |
+    set -o pipefail
+    adv=$(curl -fsS --max-time 10 '{{ pve_zfs_encryption_tang_url }}/adv' 2>&1) || { echo "$adv"; exit 2; }
+    printf '%s' "$adv" \
+      | jose fmt -j- -g payload -y -o- \
+      | jose jwk use -i- -r -u verify -o- \
+      | jose jwk thp -i- -a S256
+  args:
+    executable: /bin/bash
+  register: tang_adv_thp
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: zfs_jose_bin.stat.exists or not ansible_check_mode
+
+# Short message instead of the whole shell result
+- name: Tang unreachable
+  ansible.builtin.fail:
+    msg: >-
+      Tang unreachable from {{ inventory_hostname }} ({{ pve_zfs_encryption_tang_url }}: {{ tang_adv_thp.stdout }}).
+      On the router: /container/print where comment="tang" (status=running?),
+      then the tang: NAT rule and the tang-clients address list (infra/network/rb4011/README.md).
+  when: tang_adv_thp is not skipped and tang_adv_thp.rc == 2
+
+- name: Tang answer not understood
+  ansible.builtin.fail:
+    msg: "{{ pve_zfs_encryption_tang_url }}/adv is not a Tang advertisement: {{ tang_adv_thp.stderr_lines | first | default('') }}"
+  when: tang_adv_thp is not skipped and tang_adv_thp.rc not in [0, 2]
+
+- name: Pick the thumbprint known by the repository
+  vars:
+    repo_thp: "{{ lookup('file', pve_zfs_encryption_tang_keys_file) | regex_findall('(?m)^([A-Za-z0-9_-]+)\\.jwk:') }}"
+  ansible.builtin.set_fact:
+    tang_thp: "{{ tang_adv_thp.stdout_lines | default([]) | intersect(repo_thp) | first | default('') }}"
+
+- name: Tang key unknown
+  ansible.builtin.fail:
+    msg: >-
+      Tang at {{ pve_zfs_encryption_tang_url }} advertises {{ tang_adv_thp.stdout_lines }},
+      none of them is a key of {{ pve_zfs_encryption_tang_keys_file }}: wrong server or keys not uploaded
+      (infra/network/rb4011/README.md).
+  when: tang_adv_thp is not skipped and tang_thp | length == 0
+
+# The JWE is sealed again when the Tang URL or key changes
+- name: Record the Tang binding
+  ansible.builtin.copy:
+    dest: /etc/zfs/encrypted.tang.json
+    content: "{{ {'url': pve_zfs_encryption_tang_url, 'thp': tang_thp} | to_json }}\n"
+    owner: root
+    group: root
+    mode: "0600"
+  register: tang_binding
+  when: tang_thp | length > 0
+
+- name: Check the sealed passphrase
+  ansible.builtin.stat:
+    path: /etc/zfs/encrypted.jwe
+  register: zfs_jwe
+
+- name: Seal the passphrase against Tang
+  ansible.builtin.shell: |
+    set -o pipefail
+    umask 077
+    clevis encrypt tang "$(cat /etc/zfs/encrypted.tang.json)" > /etc/zfs/encrypted.jwe.new
+    mv /etc/zfs/encrypted.jwe.new /etc/zfs/encrypted.jwe
+  args:
+    executable: /bin/bash
+    stdin: "{{ zfs_passphrase.stdout }}"
+  when: tang_binding is changed or not zfs_jwe.stat.exists
+  changed_when: true
+  no_log: true
+
+- name: Check that Tang unseals the passphrase
+  ansible.builtin.shell: |
+    set -o pipefail
+    clevis decrypt < /etc/zfs/encrypted.jwe | zfs load-key -n {{ pve_zfs_encryption_dataset }}
+  args:
+    executable: /bin/bash
+  changed_when: false
+  when: not ansible_check_mode
+
+- name: Install the boot unlock script
+  ansible.builtin.template:
+    src: zfs-unlock-tang.sh.j2
+    dest: /usr/local/sbin/zfs-unlock-tang
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Install the manual unlock script
+  ansible.builtin.template:
+    src: pve-zfs-unlock.sh.j2
+    dest: /usr/local/sbin/pve-zfs-unlock
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Install the boot unlock service
+  ansible.builtin.template:
+    src: zfs-unlock-tang.service.j2
+    dest: /etc/systemd/system/zfs-unlock-tang.service
+    owner: root
+    group: root
+    mode: "0644"
+  register: zfs_unlock_unit
+  notify: Reload systemd
+
+# Dry run: the unit file is not written yet on a new node, systemd cannot find it
+- name: Enable the boot unlock service
+  ansible.builtin.systemd_service:
+    name: zfs-unlock-tang
+    enabled: true
+    daemon_reload: true
+  when: not (ansible_check_mode and zfs_unlock_unit is changed)
