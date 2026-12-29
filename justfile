@@ -803,6 +803,36 @@ nixos-init-host host: (nixos-init-root-pass host) (nixos-init-ssh-host host)
 nixos-install hostname targetip:
     clan machines install {{hostname}} --target-host {{targetip}}
 
+# Answers the passphrase prompt of the s3-01 initrd over SSH, when Tang was
+# down at boot (port 2222, host key checked against the clan var). Never shown.
+# Unlock the encrypted disk of s3-01 when Tang was down at boot
+[group('nixos')]
+s3-unlock HOST="192.168.244.32":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    umask 077
+    known="$(mktemp -p /dev/shm s3-unlock.XXXXXX)"
+    trap 'rm -f "$known"' EXIT
+    echo "[{{HOST}}]:2222 $(cat vars/per-machine/s3-01/zfs-crypt-ssh/ssh_host_ed25519_key.pub/value)" > "$known"
+    pass="$(clan vars get s3-01 zfs-crypt/passphrase)"
+    # -tt: the password agent reads from a terminal. That terminal echoes what
+    # it gets until the agent turns echo off: echo off first (stty), and send
+    # the passphrase only once the agent waits, or it is printed back here.
+    { sleep 3; printf '%s\n' "$pass"; } \
+      | ssh -tt -p 2222 -o UserKnownHostsFile="$known" -o StrictHostKeyChecking=yes \
+          root@{{HOST}} 'stty -echo; systemd-tty-ask-password-agent --query' \
+      | grep -vF -- "$pass" && rc=0 || rc=${PIPESTATUS[1]}
+    [ "$rc" -eq 0 ] \
+      || { echo "error: ssh to the initrd failed (rc=$rc): not in the initrd, or no prompt yet (Tang wait, up to 10 min)" >&2; exit 1; }
+    # The agent exits 0 without a prompt too: check the key really got loaded
+    sleep 2
+    st="$(ssh -p 2222 -o UserKnownHostsFile="$known" -o StrictHostKeyChecking=yes \
+      root@{{HOST}} zfs get -H -o value keystatus rpool/crypt 2>/dev/null || echo booting)"
+    case "$st" in
+      available|booting) echo "rpool/crypt unlocked: s3-01 goes on booting (ping 192.168.240.32)" ;;
+      *) echo "error: rpool/crypt still locked: no prompt yet (Tang wait, up to 10 min), run it again later" >&2; exit 1 ;;
+    esac
+
 # Its secrets are re-encrypted for the new key (clan commits). The machine
 # cannot read them until it gets the key: deploy right after
 # (just nixos-update MACHINE, or the reinstall).

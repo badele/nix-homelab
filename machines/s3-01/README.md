@@ -49,17 +49,19 @@ logs. See [`disk-encryption.nix`](./disk-encryption.nix).
   `trunk`), waits up to 10 min for Tang (`192.168.244.253:7654`, on the
   RB4011: [infra/network/rb4011](../../infra/network/rb4011/README.md)), then
   Clevis unlocks `rpool/crypt`. No action needed.
-- **Tang down for more than 10 min, or disks taken away**: the console asks
-  for the passphrase (`fr` keymap):
+- **Tang down for more than 10 min, or disks taken away**: the initrd asks
+  for the passphrase. No screen on s3-01: give it over SSH (initrd SSH on
+  `192.168.244.32:2222`, own host key, root's keys), from the workstation:
 
   ```bash
-  clan vars get s3-01 zfs-crypt/passphrase
+  just s3-unlock     # passphrase from clan, never shown
   ```
 
-  There is no SSH in the initrd: the passphrase is typed on the console.
+  Or type it on a console (`fr` keymap): `clan vars get s3-01 zfs-crypt/passphrase`.
 - Clan vars: `zfs-crypt/passphrase` (given to disko during the install only),
-  `zfs-crypt-tang/jwe` (the passphrase sealed against Tang, copied into the
-  initrd on the ESPs). New Tang keys: `clan vars generate s3-01 --generator
+  `zfs-crypt-tang/jwe` (the passphrase sealed against Tang) and
+  `zfs-crypt-ssh` (initrd SSH host key), both copied into the initrd on the
+  ESPs. New Tang keys: `clan vars generate s3-01 --generator
   zfs-crypt-tang --regenerate`, then `just nixos-update s3-01`.
 - Garage blocks are not encrypted on disk (no AES-NI on the N40L, ~25 MB/s
   with ZFS encryption): every client encrypts its data
@@ -143,3 +145,4 @@ curl -sI https://garage.ma-cabane.net | head -1   # HTTP/2 403 = OK (unsigned re
 | Date       | Event                                                                                 |
 | ---------- | ------------------------------------------------------------------------------------- |
 | 2026-12-24 | Renamed `blackbox` → `s3-01` (hostname and SSH certificate only, Garage data kept)    |
+| 2026-12-29 | Reinstalled (nixos-anywhere kexec): `rpool/crypt` encrypted, unlocked by Clevis + Tang; new post-quantum machine key, new Garage secrets |

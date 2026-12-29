@@ -244,7 +244,8 @@ works with the manifests and the off-site backups.
 - Disk encryption of the servers (network-bound: Clevis in the initrd + Tang): Tang on the rb4011 router, VLAN infra
   `192.168.244.253:7654` (`infra/network/rb4011/`) 🔧; pilot LUKS + Clevis on k3s-priv-01 (reinstall = phase 1
   rebuild test) ⬜; s3-01: `rpool/crypt` (root, `/var/lib`, `/home`) unlocked in the initrd by Clevis + Tang,
-  passphrase on the console otherwise, `/nix` and the Garage blocks in clear (machines/s3-01/README.md) 🔧, reinstall ⬜. pve-01: encrypted dataset
+  passphrase over the initrd SSH otherwise (`just s3-unlock`), `/nix` and the Garage blocks in clear
+  (machines/s3-01/README.md), reinstalled and unlocked by Tang ✅; SSH unlock tested with Tang stopped ✅. pve-01: encrypted dataset
   `rpool/encrypted` for every guest (storage `local-zfs-enc`), unlocked at boot by the same Tang (Ansible role
   `zfs_encryption`, docs/PROXMOX.md « Encrypted storage ») 🔧, applied without reinstall, VM 101 moved; boot tests to finish.
 - Post-quantum sops 🔧: the repo is public, so the encrypted files can be harvested now and decrypted later. The admin
@@ -261,8 +262,9 @@ works with the manifests and the off-site backups.
     k3s-priv-01 (the current one is in the git history, encrypted for the X25519 `badele`), then the Kubernetes
     sops files re-encrypted for it;
   - at each app migration ⬜: **new** secret values in k3s, never a copy of the old ones (still in the git history);
-  - remaining clan machines (s3-01, k3s-priv-01, badxps, airlock, cab1e) ⬜: new machine keys (their private keys
-    are in the git history encrypted for the X25519 `badele`, even the PQ ones of s3-01 and k3s-priv-01) and new
+  - s3-01: new post-quantum machine key and new Garage secrets at its reinstall (`just nixos-rotate-machine-key`) ✅;
+  - remaining clan machines (k3s-priv-01, badxps, airlock, cab1e) ⬜: new machine keys (their private keys
+    are in the git history encrypted for the X25519 `badele`, even the PQ one of k3s-priv-01) and new
     values for the secrets that matter (passwords, tokens). A new machine key is post-quantum: clan runs the
     `age-keygen` of age ≥ 1.4, post-quantum by default (`docs/ADD-MACHINE.md`, step 4);
   - OpenTofu rule on `badele-pq`, file re-encrypted ✅; new state passphrase (`just tofu-rotate-passphrase proxmox`,

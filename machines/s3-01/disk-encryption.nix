@@ -7,7 +7,7 @@
 
 # s3-01 disk encryption: rpool/crypt (see ./disko.nix) unlocked in the initrd
 # by Clevis + Tang (Tang on the RB4011, infra VLAN), else by the passphrase
-# typed on the console.
+# given over SSH (just s3-unlock) or typed on the console.
 #
 # - zfs-crypt: the passphrase, given to disko by clan during the install only
 #   (neededFor = "partitioning").
@@ -93,8 +93,29 @@ in
     '';
   };
 
+  # SSH host key of the initrd, not the system's one: the initrd sits in clear
+  # on the ESPs. The public key is the known_hosts entry of `just s3-unlock`.
+  clan.core.vars.generators.zfs-crypt-ssh = {
+    files.ssh_host_ed25519_key.neededFor = "activation";
+    files."ssh_host_ed25519_key.pub".secret = false;
+    runtimeInputs = [ pkgs.openssh ];
+    script = ''
+      ssh-keygen -q -t ed25519 -N "" -C "s3-01-initrd" -f "$out/ssh_host_ed25519_key"
+    '';
+  };
+
   boot.initrd = {
     # systemd initrd: the only one since NixOS 26.11 (no option to set)
+
+    # No screen on s3-01: when Tang is down, the passphrase is given over SSH
+    # (just s3-unlock), on the infra VLAN, port 2222 (own host key). Root's
+    # authorized keys of the system (clan sshd service) are used.
+    network.ssh = {
+      enable = true;
+      port = 2222;
+      hostKeys = [ config.clan.core.vars.generators.zfs-crypt-ssh.files.ssh_host_ed25519_key.path ];
+    };
+
     clevis = {
       enable = true;
       useTang = true;
@@ -148,7 +169,7 @@ in
           curl -fsS --max-time 5 -o /dev/null ${tangUrl}/adv && exit 0
           sleep ${toString tangDelay}
         done
-        echo "Tang unreachable: type the passphrase of rpool/crypt" >&2
+        echo "Tang unreachable: just s3-unlock (SSH port 2222) gives the passphrase" >&2
       '';
     };
   };
