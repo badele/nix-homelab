@@ -34,7 +34,13 @@ NIC on the VLAN of the VM, with a fixed MAC (`BC:24:11:<vm id>:<NIC index>`), gu
   node.
 - State: encrypted with `state_passphrase` (OpenTofu `encryption` block, plans
   too). Without the passphrase the state is unreadable: it is only in
-  `secrets.sops.yaml` (admin age key). Never change it by hand.
+  `secrets.sops.yaml` (post-quantum admin key `badele-pq`). Never change it by
+  hand: `just tofu-rotate-passphrase proxmox` generates a new one, decrypts the
+  state with the old one and encrypts it again with the new one (clear state in
+  RAM only), with a rollback if a step fails. Then check
+  `just tofu proxmox plan` (No changes) and commit `secrets.sops.yaml` and
+  `terraform.tfstate`. The states already in the git history stay readable
+  with the old passphrase.
 
 ## Usage
 

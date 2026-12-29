@@ -321,6 +321,38 @@ tofu HOSTER CMD *ARGS:
         tofu "{{CMD}}" "$@" ;;
     esac
 
+# New state encryption passphrase for HOSTER: the state is decrypted with the old
+# one and encrypted again with the new one (clear state in RAM only, /dev/shm).
+# Then commit secrets.sops.yaml and terraform.tfstate.
+[group('tofu')]
+tofu-rotate-passphrase HOSTER:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd infra/tofu/{{HOSTER}}
+    [ -z "$(git status --porcelain terraform.tfstate secrets.sops.yaml)" ] \
+      || { echo "error: commit terraform.tfstate and secrets.sops.yaml first" >&2; exit 1; }
+    old="$(sops -d --extract '["state_passphrase"]' secrets.sops.yaml)"
+    new="$(openssl rand -base64 48 | tr -d '\n')"
+    TF_VAR_state_passphrase="$old" tofu init -input=false >/dev/null
+    umask 077
+    tmp="$(mktemp -p /dev/shm tofu-state.XXXXXX)"
+    trap 'rm -f "$tmp"' EXIT
+    TF_VAR_state_passphrase="$old" tofu state pull > "$tmp"
+    [ -s "$tmp" ] || { echo "error: empty state" >&2; exit 1; }
+    # The old encrypted state stays aside until the new one is checked
+    mv terraform.tfstate .terraform/state-before-rotation
+    restore() {
+      mv -f .terraform/state-before-rotation terraform.tfstate
+      echo "error: rotation failed, state and passphrase unchanged" >&2
+      exit 1
+    }
+    TF_VAR_state_passphrase="$new" tofu state push "$tmp" || restore
+    TF_VAR_state_passphrase="$new" tofu state list >/dev/null || restore
+    sops set secrets.sops.yaml '["state_passphrase"]' "$(jq -Rn --arg v "$new" '$v')" || restore
+    rm -f .terraform/state-before-rotation tfplan terraform.tfstate.backup
+    echo "state encrypted with the new passphrase; check with: just tofu {{HOSTER}} plan (No changes)"
+    echo "then commit infra/tofu/{{HOSTER}}/secrets.sops.yaml and terraform.tfstate"
+
 ###############################################################################
 # k3s
 ###############################################################################
