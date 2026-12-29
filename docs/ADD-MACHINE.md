@@ -69,6 +69,17 @@ install` / `update`) first generate the missing vars of the machine (keys,
 passwords, tokens), ask the prompted ones, and commit them. A feature that adds
 a new secret (e.g. the k3s token) gets it at the next update.
 
+The first generation also creates the machine age key (`sops/machines/<MACHINE-NAME>`,
+private key in `sops/secrets/<MACHINE-NAME>-age.key`, encrypted for the admin
+`badele-pq`). It must be post-quantum: clan runs the `age-keygen` of its
+bundled age, post-quantum by default since age 1.4. Check it before the
+install:
+
+```bash
+clan vars generate <MACHINE-NAME>
+jq -r '.[0].publickey' sops/machines/<MACHINE-NAME>/key.json | cut -c1-8  # age1pq1…, not age1…
+```
+
 Only when needed:
 
 ```bash

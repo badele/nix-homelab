@@ -253,17 +253,17 @@ works with the manifests and the off-site backups.
   (re-encrypted with `sops rotate` before `zfs_passphrase` and the Tang keys were first committed) ✅. Reduced plan,
   as hangar16, constellation, gagarin and later houston move to k3s (their secrets and machine keys retire with them,
   nothing to migrate):
-  - soon ⬜: clan user `badele` on `badele-pq` only (`clan secrets users add-key`, `clan secrets key update`, check
-    with the PQ key alone, `remove-key`, then `sops rotate -i` on every `vars/**/secret` and `sops/secrets/*/secret`);
-    the `kubernetes/…` rule of `.sops.yaml` on `badele-pq` + Flux, files re-encrypted (`updatekeys` + `rotate`) ✅;
-    a **new Flux age key** on
+  - clan user `badele` on `badele-pq` only (`clan secrets users add-key`, check with the PQ key alone,
+    `remove-key`, then `sops rotate` on every `vars/**/secret` and `sops/secrets/*/secret`) ✅; the
+    `kubernetes/…` rule of `.sops.yaml` on `badele-pq` + Flux, files re-encrypted (`updatekeys` + `rotate`) ✅;
+  - soon ⬜: a **new Flux age key** on
     k3s-priv-01 (the current one is in the git history, encrypted for the X25519 `badele`), then the Kubernetes
     sops files re-encrypted for it;
   - at each app migration ⬜: **new** secret values in k3s, never a copy of the old ones (still in the git history);
-  - remaining clan machines (s3-01, k3s-priv-01, badxps, airlock, cab1e) ⬜: new machine keys (`age-keygen -pq`,
-    `clan secrets machines add -f`, `just nixos-update`; their private keys are clan secrets encrypted for the
-    X25519 `badele`, even the PQ ones) and new values for the secrets that matter (passwords, tokens); clan
-    generates X25519 machine keys by default (`age-keygen` without `-pq`);
+  - remaining clan machines (s3-01, k3s-priv-01, badxps, airlock, cab1e) ⬜: new machine keys (their private keys
+    are in the git history encrypted for the X25519 `badele`, even the PQ ones of s3-01 and k3s-priv-01) and new
+    values for the secrets that matter (passwords, tokens). A new machine key is post-quantum: clan runs the
+    `age-keygen` of age ≥ 1.4, post-quantum by default (`docs/ADD-MACHINE.md`, step 4);
   - OpenTofu rule on `badele-pq`, file re-encrypted ✅; new state passphrase (`just tofu-rotate-passphrase proxmox`,
     the old one is in the git history) ⬜;
   - later ⬜: new `root_password` and
