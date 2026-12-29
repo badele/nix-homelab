@@ -150,6 +150,15 @@ in
           '';
         };
 
+        # Virtual hosts bind to the IPs of their listenInterfaces: start after
+        # the network is up, or the bind fails ("cannot assign requested
+        # address") and the unit does not restart (RestartPreventExitStatus=1).
+        # The machine's wait-online must cover these interfaces.
+        systemd.services.caddy = {
+          wants = [ "network-online.target" ];
+          after = [ "network-online.target" ];
+        };
+
         programs.bash.shellAliases = (mkServiceAliases appName) // {
           "@service-${appName}-config" = "cat /etc/caddy/caddy_config";
         };
