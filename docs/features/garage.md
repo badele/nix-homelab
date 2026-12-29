@@ -53,6 +53,10 @@ machine `s3-01` (see [INFRA.md](../../INFRA.md) and
   API over HTTPS on `serviceDomain` (ACME DNS-01 certificate).
 - Data compression is disabled: restic repositories are already compressed
   and encrypted.
+- Data blocks are stored as is on disk (1 MiB files, readable from a live CD):
+  every client encrypts its data before sending it (restic does). The
+  metadata (bucket and object names, keys) is the only part to protect on
+  the server.
 - Secrets are clan vars:
   - `garage`: RPC secret + admin token (`envfile` loaded by the service);
   - `garage-key-<name>`: one S3 key per name used in `buckets`
@@ -97,6 +101,8 @@ The same Garage also hosts buckets to test projects that use S3. To keep the
 backups safe:
 
 - one key per project, with rights on its own buckets only (never `backup-*`);
+- no sensitive data in clear: the project encrypts on its side, or uses
+  SSE-C (key sent by the client, never stored by Garage);
 - a `test-<project>` prefix, and a quota on every test bucket:
 
 ```nix

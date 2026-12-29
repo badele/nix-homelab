@@ -39,7 +39,11 @@ in
   };
 
   systemd.network.enable = true;
-  systemd.network.wait-online.extraArgs = [ "--interface=br-lan" ];
+  # br-infra carries the Garage endpoint (Caddy binds to its IP)
+  systemd.network.wait-online.extraArgs = [
+    "--interface=br-lan"
+    "--interface=br-infra"
+  ];
 
   # Stable name for the NIC, whatever the PCI slot (Broadcom tg3)
   systemd.network.links."10-trunk" = {
