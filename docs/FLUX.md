@@ -89,6 +89,15 @@ flux events -A                              # what happened recently
 flux logs --level=error                     # controller errors
 ```
 
+Shortcuts (cluster `k3s-priv-01` by default, last argument):
+
+| Command | Does |
+|---|---|
+| `just flux-status` | live view of the Kustomizations and HelmReleases (`watch`) |
+| `just flux-reconcile [ks]` | fetch `main` and apply now (`flux-system` by default, or a layer/app: `apps`, `volsync-pilot`) |
+| `just flux-suspend <ks>` | stop Flux applying a Kustomization (manual change, test) |
+| `just flux-resume <ks>` | apply it again |
+
 All the Kustomizations and HelmReleases must be `READY True` on the last commit
 of `main` (`main@sha1:…`).
 
@@ -105,7 +114,7 @@ just flux-next                # cluster k3s-priv-01 by default: just flux-next <
 To apply a merge immediately:
 
 ```bash
-flux reconcile kustomization flux-system --with-source   # fetch main, then apply the root
+just flux-reconcile                                       # fetch main, then apply the root
 flux reconcile kustomization apps                         # then a given layer
 flux reconcile helmrelease it-tools -n it-tools           # or a given application
 ```

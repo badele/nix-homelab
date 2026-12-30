@@ -61,13 +61,14 @@ and configures k3s; the applications are deployed by Flux from `kubernetes/`
 
 ## Storage
 
-Two StorageClasses, the same on every cluster (disko template
+Three StorageClasses, the same on every cluster (disko template
 [zfs-k3s-node](../../templates/disko/zfs-k3s-node/README.md): root on ZFS on
 every node, Proxmox VM, Hetzner or bare metal):
 
 | StorageClass | Volume | For |
 |---|---|---|
 | `zfs` | one ZFS dataset per PVC under `rpool/k3s` (OpenEBS ZFS LocalPV, deployed by Flux) | data to back up: VolSync copies it from a snapshot ([K3S-BACKUP.md](../K3S-BACKUP.md)) |
+| `zfs-volsync` | same, `reclaimPolicy: Delete` | internal volumes of VolSync (clone of a backup, volume of a restore), deleted after use with their dataset |
 | `local-path` (default) | a directory under `/var/lib/rancher/k3s/storage` (dataset `rpool/local/k3s-storage`) | data not backed up: caches, scratch |
 
 NixOS side: `zfsStorage.enable = true` (ZFS module, ARC cap `arcMaxMiB`,

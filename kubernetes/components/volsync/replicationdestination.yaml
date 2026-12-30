@@ -11,7 +11,7 @@ spec:
     repository: ${APP}-volsync
     copyMethod: Snapshot
     volumeSnapshotClassName: zfs
-    storageClassName: zfs
+    storageClassName: zfs-volsync # internal volume, deleted with its dataset
     cacheStorageClassName: local-path
     capacity: ${VOLSYNC_CAPACITY:=1Gi}
     accessModes: [ReadWriteOnce]

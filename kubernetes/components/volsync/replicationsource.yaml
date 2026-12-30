@@ -11,7 +11,7 @@ spec:
     repository: ${APP}-volsync
     copyMethod: Snapshot # ZFS snapshot, cloned into a temporary PVC, copied, deleted
     volumeSnapshotClassName: zfs
-    storageClassName: zfs
+    storageClassName: zfs-volsync # internal volume, deleted with its dataset
     cacheStorageClassName: local-path # restic index, not backed up
     pruneIntervalDays: 7
     retain:
