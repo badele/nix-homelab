@@ -6,6 +6,11 @@ pve_trunk: trunk
 # on dmz/iot would expose the Proxmox UI and SSH there.
 pve_bridges: {}
 
+# /etc/resolv.conf of the node (also editable in the Proxmox UI, System > DNS,
+# overwritten here). Empty: leave the file as first-boot.sh wrote it.
+pve_dns_servers: []
+pve_dns_search: ma-cabane.net
+
 # Seconds before the previous config is restored if Ansible cannot reconnect
 pve_network_rollback_delay: 180
 

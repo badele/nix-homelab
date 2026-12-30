@@ -12,6 +12,10 @@ pve_bridges:
   infra: { vlan: 244 }
   iot: { vlan: 40 }
 
+# blocky on s3-01, mgmt side (dns-01 will be the second one)
+pve_dns_servers:
+  - 192.168.240.32
+
 # 4 GiB ZFS ARC, the rest for the VMs (same value as answer.toml)
 pve_zfs_arc_max: 4294967296
 

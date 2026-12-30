@@ -68,7 +68,7 @@ in
     domainEmailAdmin = "brunoadele+admin@gmail.com";
     stmpAccountUsername = "brunoadele@gmail.com";
 
-    nameServer = infraAddress;
+    nameServer = "192.168.244.32"; # blocky on s3-01
     host = {
       description = "Constellation private server";
 
@@ -175,35 +175,10 @@ in
       };
 
       ##########################################################################
-      # Private homelab DNS server
+      # Private homelab DNS server: moved to s3-01 (machines/s3-01). Deploy
+      # constellation after s3-01 and the DHCP of the router (INFRA.md, DNS).
       ##########################################################################
-      blocky.enable = true;
-      blocky.openFirewall = true;
-      blocky.enableMetrics = true;
-      blocky.settings.upstreams.groups.default = lib.mkForce [
-        "185.222.222.222" # dns.sb
-        "45.11.45.11" # dns.sb
-        "dot.sb" # dns.sb
-        "https://dns.sb/dns-query" # dns.sb
-        "1.1.1.1" # Cloudflare
-        "1.0.0.1" # Cloudflare
-        "94.247.43.254" # ns8.he.de
-        "91.190.185.43" # ns8.fr
-        "194.36.144.87" # ns29.de
-        "195.10.195.195" # ns31.de
-      ];
-      blocky.listenInterfaces = lib.mkForce [
-        "br-dmz"
-        "br-infra"
-        "br-iot"
-        "br-lan"
-        "br-mgmt"
-      ];
-
-      blocky.dnsTargetAddress = lib.mkForce config.homelab.host.address; # blocky DNS server address
-      blocky.serviceDomain = "stop-pub.${config.homelab.domain}";
-      blocky.publish.dns = [ "private" ]; # Register this service in the private DNS zone of the homelab
-      blocky.collect.dns = [ "private" ]; # Add all private service on this blocky instance service
+      blocky.enable = false;
 
       homepage-dashboard.enable = true;
       homepage-dashboard.openFirewall = true;

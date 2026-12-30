@@ -36,9 +36,9 @@ creates the empty machine  →   installs NixOS + k3s      →    deploys the sh
 Proxmox (pve-01)                 unattended ISO; VMs/LXCs created by OpenTofu; disposable VMs (no vzdump)
 ├── VM k3s-pub-01 (VLAN 32 dmz)  single-node k3s, Flux → kubernetes/clusters/public: published apps
 ├── VM k3s-priv-01 (VLAN 244)    single-node k3s, Flux → kubernetes/clusters/private: internal apps
-├── LXC dns-01, VM gpu-01        DNS and ollama (GPU): what must stay outside the clusters
+├── VM dns-01, VM gpu-01         DNS (blocky, 2nd instance; the 1st is on s3-01) and ollama (GPU): outside the clusters
 └── Proxmox host (VLAN 240 mgmt)
-s3-01, N40L (VLAN 244)           NixOS bare metal: Garage (S3: backups + test buckets) → rclone → off-site S3;
+s3-01, N40L (VLAN 244)           NixOS bare metal: Garage (S3: backups + test buckets) → rclone → off-site S3; blocky (DNS);
                                  candidate for a DNS and a gatus probe that survive a pve-01 outage
 Cloud (e.g. Hetzner, optional)   disaster recovery (same k3s module, same manifests) + off-site backups
 Remote servers                   NixOS + clan + comin (rootless podman for the apps)
@@ -103,7 +103,7 @@ hardware is now the Proxmox node of `infra/proxmox/nodes/pve-01/`. The old `docs
 | Public cluster node | `k3s-pub-01` | to create |
 | Cloud node (recovery, optional) | `k3s-cloud-01` | to create |
 | ollama (GPU) | `gpu-01` | to create |
-| DNS (blocky) | `dns-01` | to create |
+| DNS (blocky, second instance; the first is on `s3-01`) | `dns-01` | to create |
 
 `houston` and `constellation` (services in production) will be renamed during their migration.
 
@@ -121,7 +121,7 @@ same order (see Rebuild). A phase is done when its completion criterion is check
 | **0. Physical base** | **s3-01** (Garage), **Proxmox** on pve-01 | Prerequisites | The two physical machines everything else uses: backup storage and hypervisor | ✅ 0a s3-01 · ✅ 0b Proxmox |
 | **1. Private cluster** | OpenTofu, VM `k3s-priv-01`, NixOS + k3s, Flux | Phase 0 (Proxmox) | First cluster, not exposed to the Internet | in progress |
 | **2. Shared cluster infrastructure** | cert-manager, external-dns, VolSync, CloudNativePG, monitoring | Phase 1, phase 0 (Garage) | The shared base must exist before the apps, and the backups before the data | in progress |
-| **3. Private apps** | homepage, gatus, grafana/victoriametrics, open-webui…; Wazuh, OpenBao; VM `gpu-01` (ollama), LXC `dns-01` | Phase 2 | First data to protect: only once backup **and** restore are proven | to do |
+| **3. Private apps** | homepage, gatus, grafana/victoriametrics, open-webui…; Wazuh, OpenBao; VM `gpu-01` (ollama), DNS on `dns-01` + `s3-01`, k8s-gateway | Phase 2 | First data to protect: only once backup **and** restore are proven | to do |
 | **4. Public cluster** | VM `k3s-pub-01` (dmz), 80/443 forwarding, crowdsec, published apps | Phases 2 and 3 (monitoring in place) | Exposed to the Internet: last, once everything is monitored and backed up | to do |
 | **5. Cloud (optional)** | `k3s-cloud-01` (disaster recovery) | Prerequisites, phase 0 (or off-site S3) | Only if needed | to do |
 
@@ -197,7 +197,7 @@ redeploys it-tools without intervention.
 |---|---|
 | Ingress: Traefik (k3s) | ✅ |
 | cert-manager: wildcard `*.ma-cabane.net` (Let's Encrypt, DNS-01 Hetzner), default certificate of Traefik ([docs/FLUX.md](docs/FLUX.md), « Certificates ») | 🔧 |
-| App names in blocky: `homelab.features.k3s.apps` (external-dns not needed for the private cluster) | ✅ |
+| App names in blocky: `homelab.features.k3s.apps` (external-dns not needed for the private cluster); replaced by k8s-gateway in phase 3 | ✅ |
 | Renovate: `renovate.json5` (Flux charts and images, 14 days minimum), `just renovate-check`, GitHub App Mend ([docs/FLUX.md](docs/FLUX.md), « Updates ») | ✅ |
 | VolSync (restic → `backup-private`, `copyMethod: Snapshot`): backup and restore validated on a test PVC (`kubernetes/apps/private/volsync-pilot/`) | ✅ |
 | CloudNativePG (Barman → Garage) | ⬜ |
@@ -216,7 +216,10 @@ off-site S3 works.
 | Step | State |
 |---|---|
 | Migrate from pve-01 to k3s: homepage, gatus, grafana/victoriametrics, open-webui | ⬜ |
-| Move ollama (VM `gpu-01`, dedicated GPU) and blocky (LXC `dns-01`) out of the cluster | ⬜ |
+| Move ollama out of the cluster (VM `gpu-01`, dedicated GPU) | ⬜ |
+| DNS: feature `blocky` (same NixOS config) on **`s3-01`** (bare metal, host IPs `192.168.<vlan>.32` on lan/mgmt/infra; DMZ and IoT use the router `.254`); blocky leaves constellation ([« What stays outside the cluster »](#what-stays-outside-the-cluster)) | ✅ |
+| DNS: second instance on **`dns-01`** (small VM on pve-01), its own host IP: both given by the Mikrotik DHCP (option 6), never a shared IP (the service IP `.20` of the registry is one per VLAN). Then restart CoreDNS on the k3s nodes (`kubectl -n kube-system rollout restart deploy coredns`: it reads the name server of the node at startup) | ⬜ |
+| **k8s-gateway** in each cluster: answers the hosts of its Ingresses for the chosen domains (`ma-cabane.net` first, others later); blocky forwards these domains to it (conditional), its Nix records keep priority, unknown names fall through to the public DNS. The k3s app names become automatic: `homelab.features.k3s.apps.<app>.publish.dns` is dropped (`publish.menu` stays until homepage moves to k3s) | ⬜ |
 | Move to OpenEBS ZFS LocalPV before the important stateful apps (k3s-priv-01 reinstalled root on ZFS, StorageClass `zfs`) | ✅ |
 | Wazuh (SIEM): manager, indexer and dashboard in the private cluster, agents on the NixOS hosts and the Proxmox nodes (see Security) | ⬜ |
 | OpenBao (free fork of Vault) + External Secrets Operator: dynamic secrets, after CloudNativePG (see Security) | ⬜ |
@@ -363,8 +366,8 @@ Known limits:
   an LXC for the security of the host: an LXC shares the Proxmox kernel and loads the nvidia driver into it; a VM
   isolates ollama behind the hypervisor, and the host has no nvidia driver. The GPU is alone in its IOMMU group (17),
   passthrough is possible. Drawback: the GPU can no longer be shared with another guest.
-- mgmt gateway: `192.168.240.254` (Mikrotik). `192.168.240.1` is the DNS, it answers the ping but does not route to
-  the Internet.
+- mgmt gateway: `192.168.240.254` (Mikrotik). The DNS (blocky on s3-01, `192.168.240.32`) does not route to the
+  Internet.
 
 ### Node configuration: Ansible + OpenTofu
 
@@ -395,7 +398,7 @@ OpenTofu creates the empty machines, whatever the hoster. It replaces the curren
 
 ```
 infra/tofu/
-├── proxmox/               # provider bpg/proxmox: VM k3s-priv-01 (done), k3s-pub-01, LXC dns-01, VM gpu-01, VM firewall
+├── proxmox/               # provider bpg/proxmox: VM k3s-priv-01 (done), k3s-pub-01, VM dns-01, VM gpu-01, VM firewall
 └── hetzner/               # provider hcloud: server k3s-cloud-01, firewall, S3 bucket (optional)
 ```
 
@@ -407,7 +410,7 @@ machine. No shared module as long as there is a single hoster. Details:
 |---|---|---|
 | Provider | `bpg/proxmox` (API token created on the node) | `hetznercloud/hcloud` (API token of the project) |
 | Machine | UEFI VM, virtio disk on `local-zfs-enc` (encrypted), **a single** NIC, on the bridge of its VLAN (`br-<vlan>`), fixed MAC; the other VLANs go through the router; boots on a Debian cloud image (cloud-init: SSH key, fixed IP), replaced by clan | x86 cloud server, base Debian image (replaced by clan) |
-| Around | LXC `dns-01`, VM `gpu-01` (ollama), pools, VM firewall | Hetzner firewall, private network, public DNS, Object Storage / Storage Box for the backups |
+| Around | VM `dns-01`, VM `gpu-01` (ollama), pools, VM firewall | Hetzner firewall, private network, public DNS, Object Storage / Storage Box for the backups |
 | Output | IP of the machine (`just tofu proxmox output vms`) → `clan machines install` | same |
 
 Rules:
@@ -548,8 +551,8 @@ upgrades.
 | Machine | Role |
 |---|---|
 | VM `k3s-pub-01`, VM `k3s-priv-01` (on pve-01), `k3s-cloud-01` (optional) | Single k3s node of each cluster: OS, network, firewall, k3s version, Flux bootstrap |
-| `s3-01` (HP MicroServer N40L, bare metal) | Garage (backups + capped test buckets) + off-site `rclone sync`. No application workload (see Data and backups). Candidate for blocky and a gatus probe of pve-01 |
-| DNS LXC/VM | blocky, outside the cluster so that name resolution survives a k3s outage (or on s3-01, to decide) |
+| `s3-01` (HP MicroServer N40L, bare metal) | Garage (backups + capped test buckets) + off-site `rclone sync`. No application workload (see Data and backups). blocky (DNS, survives a pve-01 outage) and candidate for a gatus probe of pve-01 |
+| `dns-01` (VM) | second blocky instance (the first on s3-01), outside the cluster so that name resolution survives a k3s outage |
 | VM `gpu-01` | Dedicated nvidia GPU (passthrough), ollama (open-webui can go into k3s) |
 | Remote servers | NixOS + clan (+ comin), apps in rootless podman (`mkRootlessPodmanService`, AGENTS.md) |
 | Workstations | NixOS + home-manager, unchanged |
@@ -667,7 +670,11 @@ of it.
 
 ### What stays outside the cluster
 
-- **DNS (blocky)**: if k3s goes down, name resolution must keep working.
+- **DNS (blocky)**: if k3s goes down, name resolution must keep working. Not a pod (not even a DaemonSet): the nodes
+  are VMs of the same pve-01 (one failure domain), k3s needs DNS to start (images, ACME), and port 53 on the node needs
+  `hostNetwork`. One NixOS feature `blocky` instead, enabled on heterogeneous hosts (VM `dns-01` on pve-01, bare metal
+  `s3-01`, later any NixOS host): same config, distinct failure domains. The cluster only publishes its own names,
+  through k8s-gateway.
 - **ollama**: in a VM with the dedicated GPU (passthrough). The nvidia GPU plugin of k8s may come later.
 - **Remote servers**: NixOS + rootless podman + comin, with images pinned as `tag@digest` and Renovate (regex on
   `appImage`).
@@ -701,11 +708,11 @@ Planned instances on pve-01 (32 GB):
 | `k3s-priv-01` | NixOS VM (VLAN 244, INFRA) | every internal app | 8 to 10 GB |
 | `k3s-pub-01` | NixOS VM (VLAN 32) | published apps | 3 to 4 GB |
 | `gpu-01` | NixOS VM + GPU (passthrough) | ollama alone | 6 to 8 GB (the RTX 4050 has 6 GB of VRAM) |
-| `dns-01` | NixOS LXC (or small VM) | blocky (DNS), possibly a gatus probe | 0.5 to 1 GB |
+| `dns-01` | NixOS VM (small) | blocky (DNS), possibly a gatus probe | 0.5 to 1 GB |
 
 Total: 24 to 29 GB. Tight but workable: KSM (enabled by default on Proxmox) merges the identical pages of the NixOS
-VMs, and ballooning allows adjustments. LXC for `dns-01` (trusted service, not exposed, saves a kernel); VM for what is
-exposed or uses the GPU (security of the host).
+VMs, and ballooning allows adjustments. VM for `dns-01` too: same install path as every NixOS machine (OpenTofu, then
+`clan machines install` by kexec, which an LXC cannot do), for a small memory cost.
 
 ## Data and backups
 
