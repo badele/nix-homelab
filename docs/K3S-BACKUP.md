@@ -6,8 +6,9 @@ architecture: [INFRA.md](../INFRA.md), section « Data and backups ».
 
 > Status: **being deployed** on `k3s-private`: ZFS LocalPV (StorageClass
 > `zfs`, snapshots) and VolSync are installed by Flux (`kubernetes/infra`).
-> The YAML snippets are validated by the pilot (test PVC, then grist); the
-> points still to check are marked **(to validate)**.
+> The YAML snippets are validated by the pilot (test PVC in
+> `kubernetes/apps/private/volsync-test/`, then grist); the points still to
+> check are marked **(to validate)**.
 
 ## Principles
 

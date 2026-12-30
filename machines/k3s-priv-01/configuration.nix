@@ -73,6 +73,25 @@ in
           "192.168.254.0/24" # LAN
           "192.168.244.0/24" # INFRA
         ];
+        # Private destinations of the pods: DNS (the default of the option)
+        # and Garage on s3-01 (VolSync restic movers, backup-private bucket)
+        podEgress.allowed =
+          map
+            (protocol: {
+              address = config.homelab.nameServer;
+              port = 53;
+              inherit protocol;
+            })
+            [
+              "udp"
+              "tcp"
+            ]
+          ++ [
+            {
+              address = "192.168.244.32";
+              port = 443;
+            }
+          ];
 
         # GitOps: Flux applies kubernetes/clusters/private of this repository
         flux = {

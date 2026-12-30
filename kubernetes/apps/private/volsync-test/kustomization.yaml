@@ -1,0 +1,13 @@
+# Pilot of the k3s backups (docs/K3S-BACKUP.md, « Tests »): a PVC on the zfs
+# class, written by a small pod, backed up by VolSync (restic, from a ZFS
+# snapshot) to the backup-private bucket of Garage. The restore is applied by
+# hand (docs/K3S-BACKUP.md). Remove the folder once the pilot is done.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: volsync-test
+resources:
+  - namespace.yaml
+  - restic.sops.yaml
+  - pvc.yaml
+  - deployment.yaml
+  - replicationsource.yaml

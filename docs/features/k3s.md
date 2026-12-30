@@ -75,6 +75,19 @@ NixOS side: `zfsStorage.enable = true` (ZFS module, ARC cap `arcMaxMiB`,
 of the host: always the version of the kernel module. k3s only starts once
 `/var/lib/rancher/k3s/storage` is mounted (`RequiresMountsFor`).
 
+The `zfs` class is `reclaimPolicy: Retain`: deleting a PVC keeps its dataset
+(PV `Released`). To really delete a volume, switch its PV to `Delete`, the
+driver then destroys the dataset:
+
+```bash
+kubectl patch pv <pv> -p '{"spec":{"persistentVolumeReclaimPolicy":"Delete"}}'
+```
+
+Never `kubectl delete pv` on a `zfs` PV: the dataset stays, with its
+`ZFSVolume` (`kubectl -n zfs-localpv get zfsvolumes,zfssnapshots`); deleting
+the `ZFSVolume` then destroys it. A PVC restored from a snapshot is a ZFS
+clone: delete it before the snapshot, and the snapshot before its source.
+
 ## Network isolation
 
 The node has a single NIC (INFRA.md, « Network plan »). Four mechanisms, all
