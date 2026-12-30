@@ -1,0 +1,25 @@
+apiVersion: volsync.backube/v1alpha1
+kind: ReplicationSource
+metadata:
+  name: data
+spec:
+  sourcePVC: data
+  trigger:
+    # Pilot: one backup per new value (docs/K3S-BACKUP.md, « Triggering a
+    # backup right now »)
+    manual: pilot-1
+  restic:
+    repository: data-restic
+    copyMethod: Snapshot # ZFS snapshot, cloned into a temporary PVC, copied, deleted
+    volumeSnapshotClassName: zfs
+    storageClassName: zfs
+    pruneIntervalDays: 7
+    retain:
+      daily: 7
+    moverSecurityContext:
+      runAsNonRoot: true
+      runAsUser: 1000
+      runAsGroup: 1000
+      fsGroup: 1000
+      seccompProfile:
+        type: RuntimeDefault

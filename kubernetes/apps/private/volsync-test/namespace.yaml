@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: volsync-test
+  labels:
+    # The VolSync mover runs with moverSecurityContext (non-root): checked
+    # against restricted, enforced at baseline until the pilot confirms it
+    pod-security.kubernetes.io/enforce: baseline
+    pod-security.kubernetes.io/warn: restricted

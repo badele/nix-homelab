@@ -283,6 +283,10 @@ works with the manifests and the off-site backups.
   - switch: port security on the port of badxps (allowed MAC, the other ports without the admin rights);
   - later if needed: administration WireGuard tunnel (admin access requires a key, no longer an IP; also works from
     outside).
+- Pod access to Garage: `k3s-priv-01` lets **every pod** reach `192.168.244.32:443` (`podEgress.allowed`, nftables:
+  filters by destination, not by pod); the S3 key of the bucket stays the access control. To restrict it to the
+  VolSync movers (label `app.kubernetes.io/created-by: volsync`): egress NetworkPolicies in every namespace, through
+  the shared kustomize component `kubernetes/components/volsync/` (docs/K3S-BACKUP.md), with the grist migration ⬜.
 
 ### Consequences
 
