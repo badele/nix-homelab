@@ -1,0 +1,27 @@
+# Storage classes, the same on every cluster (disko template zfs-k3s-node:
+# the PVC datasets are under rpool/k3s on every node).
+#
+# - zfs: the PVCs to back up (VolSync, copyMethod: Snapshot). Retain: deleting
+#   a PVC (Flux prune, mistake) keeps its dataset, removed by hand.
+# - local-path (k3s default): data not backed up (caches, scratch).
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: zfs
+provisioner: zfs.csi.openebs.io
+parameters:
+  poolname: rpool/k3s
+  fstype: zfs # one dataset per PVC (lz4 inherited from the pool)
+reclaimPolicy: Retain
+allowVolumeExpansion: true
+volumeBindingMode: WaitForFirstConsumer
+---
+# Snapshots taken by VolSync before each backup, deleted after the copy
+apiVersion: snapshot.storage.k8s.io/v1
+kind: VolumeSnapshotClass
+metadata:
+  name: zfs
+  annotations:
+    snapshot.storage.kubernetes.io/is-default-class: "true"
+driver: zfs.csi.openebs.io
+deletionPolicy: Delete

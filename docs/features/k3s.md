@@ -61,12 +61,19 @@ and configures k3s; the applications are deployed by Flux from `kubernetes/`
 
 ## Storage
 
-PVCs use `local-path`: each volume is a directory under
-`/var/lib/rancher/k3s/storage`, on the node disk. On the k3s VMs this directory
-is its own btrfs subvolume `@k3s-storage` (disko template
-[btrfs-k3s-node](../../templates/disko/btrfs-k3s-node/README.md)), so the
-application data can be snapshotted alone and backed up from a consistent
-snapshot. k3s only starts once this path is mounted (`RequiresMountsFor`).
+Two StorageClasses, the same on every cluster (disko template
+[zfs-k3s-node](../../templates/disko/zfs-k3s-node/README.md): root on ZFS on
+every node, Proxmox VM, Hetzner or bare metal):
+
+| StorageClass | Volume | For |
+|---|---|---|
+| `zfs` | one ZFS dataset per PVC under `rpool/k3s` (OpenEBS ZFS LocalPV, deployed by Flux) | data to back up: VolSync copies it from a snapshot ([K3S-BACKUP.md](../K3S-BACKUP.md)) |
+| `local-path` (default) | a directory under `/var/lib/rancher/k3s/storage` (dataset `rpool/local/k3s-storage`) | data not backed up: caches, scratch |
+
+NixOS side: `zfsStorage.enable = true` (ZFS module, ARC cap `arcMaxMiB`,
+1 GiB by default) and `networking.hostId`. ZFS LocalPV runs the `zfs` binary
+of the host: always the version of the kernel module. k3s only starts once
+`/var/lib/rancher/k3s/storage` is mounted (`RequiresMountsFor`).
 
 ## Network isolation
 

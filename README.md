@@ -374,17 +374,35 @@ All Available homelab features :
       </a>
     </td>
     <td align="center" width="16%">
+      <a href="/docs/all-features.md#core-services" title="Backups of the volumes to S3 (restic)">
+        <img src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/restic.png" width="48" height="48" alt="VolSync"/>
+        <br/>VolSync
+      </a>
+    </td>
+    <td align="center" width="16%">
       <a href="/docs/all-features.md#essentials" title="Pastebin service">
         <img src="https://cdn.jsdelivr.net/gh/selfhst/icons/webp/wastebin.webp" width="48" height="48" alt="Wastebin"/>
         <br/>Wastebin
       </a>
     </td>
     <td align="center" width="16%">
+      <a href="/docs/all-features.md#core-services" title="ZFS volumes with snapshots for the PVCs to back up">
+        <img src="https://cdn.jsdelivr.net/gh/Templarian/MaterialDesign/svg/harddisk.svg" width="48" height="48" alt="ZFS LocalPV"/>
+        <br/>ZFS LocalPV
+      </a>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="16%">
       <a href="/docs/all-features.md#core-services" title="Identity and access management platform">
         <img src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/zitadel.png" width="48" height="48" alt="ZITADEL"/>
         <br/>ZITADEL
       </a>
     </td>
+    <td width="16%"></td>
+    <td width="16%"></td>
+    <td width="16%"></td>
+    <td width="16%"></td>
     <td width="16%"></td>
   </tr>
 </table>

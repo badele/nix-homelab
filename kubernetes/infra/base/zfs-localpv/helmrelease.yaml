@@ -1,0 +1,51 @@
+# ZFS LocalPV: one ZFS dataset per PVC under rpool/k3s (disko template
+# zfs-k3s-node, NixOS homelab.features.k3s.zfsStorage), with snapshots and
+# clones, so VolSync backs up from a snapshot (docs/K3S-BACKUP.md).
+# StorageClass and VolumeSnapshotClass: infra/<cluster>/configs/storage.yaml.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: zfs-localpv
+  namespace: zfs-localpv
+  annotations:
+    homelab/description: ZFS volumes with snapshots for the PVCs to back up
+    homelab/category: Core Services
+    homelab/display-name: ZFS LocalPV
+    homelab/icon: mdi-harddisk
+    homelab/url: https://github.com/openebs/zfs-localpv
+spec:
+  interval: 1h
+  chart:
+    spec:
+      chart: zfs-localpv
+      version: 2.11.2
+      sourceRef:
+        kind: HelmRepository
+        name: openebs-zfs-localpv
+        namespace: flux-system
+  install:
+    crds: CreateReplace
+  upgrade:
+    crds: CreateReplace
+  values:
+    # The chart reports usage to OpenEBS by default
+    analytics:
+      enabled: false
+    # zfs binary of the host (NixOS), run through chroot /host: always the
+    # version of the kernel module
+    zfs:
+      bin: /run/current-system/sw/bin/zfs
+    zfsNode:
+      kubeletDir: /var/lib/kubelet/ # k3s
+    # The chart also runs the snapshot-controller and installs the
+    # VolumeSnapshot CRDs: enough while ZFS LocalPV is the only driver with
+    # snapshots (another one: move to a standalone snapshot-controller)
+    zfsController:
+      snapshotController:
+        enabled: true
+    crds:
+      zfsLocalPv:
+        enabled: true
+      csi:
+        volumeSnapshots:
+          enabled: true

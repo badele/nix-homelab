@@ -10,8 +10,10 @@
 # - VM created by OpenTofu: infra/tofu/proxmox/vms.tf (id 101, 4 vCPU,
 #   10 GiB RAM, 100 GiB disk). Virtual hardware comes from there: no facter.json,
 #   the qemu-guest profile loads the virtio drivers.
-# - Disk: scsi0, btrfs (./disko.nix). No ZFS in the VM: the host already
-#   stores the disk on ZFS (local-zfs-enc, encrypted).
+# - Disk: scsi0, root on ZFS (./disko.nix, template zfs-k3s-node): the PVCs
+#   to back up are ZFS LocalPV datasets under rpool/k3s (snapshots for
+#   VolSync). ZFS on ZFS (the host stores the disk on local-zfs-enc,
+#   encrypted): ARC capped to 1 GiB.
 # - Network: one NIC in INFRA, 192.168.244.48 (./networking.nix). The other
 #   VLANs reach it through the router (LAN → 443, admin → 22/6443).
 # - Emergency access without the VM network: Proxmox console
@@ -60,6 +62,7 @@ in
       # Private cluster (INFRA.md « Public and private clusters »)
       k3s = {
         enable = true;
+        zfsStorage.enable = true;
         # Plan of the cluster networks: 10.42/10.43 private, 10.52/10.53 public
         clusterCidr = "10.42.0.0/16";
         serviceCidr = "10.43.0.0/16";
@@ -105,6 +108,9 @@ in
     "console=tty0"
     "console=ttyS0,115200"
   ];
+
+  # ZFS: unique per machine (generated once, never change it)
+  networking.hostId = "dcc17873";
 
   # SSH only from the admin sources, not from the whole INFRA VLAN (pods,
   # other hosts)

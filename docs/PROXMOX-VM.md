@@ -96,7 +96,7 @@ Copy `machines/k3s-priv-01/` and adapt:
 |---|---|
 | `configuration.nix` | header comment, `homelab.host` (hostname, description, address, gateway, `nproc` = number of vCPUs), DNS, `adminSources` (who may open SSH), features |
 | `networking.nix` | `mac`: the MAC of step 1, lowercase; interface name = VLAN name |
-| `disko.nix` | btrfs on `/dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_drive-scsi0` (first disk of any VM). k3s node: keep the one of k3s-priv-01 (template `btrfs-k3s-node`, with the `@k3s-storage` subvolume for the PVCs). Other VM: `just nixos-apply-disko <name> btrfs-single-disk-subvolumes scsi-0QEMU_QEMU_HARDDISK_drive-scsi0` |
+| `disko.nix` | btrfs on `/dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_drive-scsi0` (first disk of any VM). k3s node: `just nixos-apply-disko <name> zfs-k3s-node scsi-0QEMU_QEMU_HARDDISK_drive-scsi0` (root on ZFS, `rpool/k3s` for the PVCs), plus `networking.hostId` and `homelab.features.k3s.zfsStorage.enable`. Other VM: `just nixos-apply-disko <name> btrfs-single-disk-subvolumes scsi-0QEMU_QEMU_HARDDISK_drive-scsi0` |
 | `README.md` | the machine sheet (values, install, update) |
 
 No ZFS inside the VM (the node already stores its disk on ZFS) and no
