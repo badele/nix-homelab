@@ -1,0 +1,16 @@
+# The data volume of the app (its chart uses existingClaim: ${APP}). Created
+# from the last backup (volume populator): empty for a new app.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: ${APP}
+spec:
+  storageClassName: zfs
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: ${VOLSYNC_CAPACITY:=1Gi}
+  dataSourceRef:
+    apiGroup: volsync.backube
+    kind: ReplicationDestination
+    name: ${APP}-dst

@@ -41,4 +41,4 @@ spec:
       volumes:
         - name: data
           persistentVolumeClaim:
-            claimName: data
+            claimName: ${APP} # PVC of components/volsync

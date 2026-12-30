@@ -1,0 +1,29 @@
+# Pilot of the k3s backups (docs/K3S-BACKUP.md): a small app whose data are
+# declared with the component kubernetes/components/volsync, like every
+# stateful app. Its own Flux Kustomization fills the variables of the
+# component (postBuild). Remove the folder once the pilot is done.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: volsync-pilot
+  namespace: flux-system
+spec:
+  path: ./kubernetes/apps/private/volsync-pilot/app
+  targetNamespace: volsync-pilot
+  interval: 10m
+  retryInterval: 1m
+  timeout: 15m # the PVC is restored from the last backup before the app starts
+  prune: true
+  wait: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  postBuild:
+    substitute:
+      APP: volsync-pilot
+      # VOLSYNC_CAPACITY: 1Gi
+      # VOLSYNC_SCHEDULE: "0 3 * * *"   # UTC
+      # VOLSYNC_UID: "1000"
+    substituteFrom:
+      - kind: Secret
+        name: volsync-restic

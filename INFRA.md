@@ -199,7 +199,8 @@ redeploys it-tools without intervention.
 | cert-manager: wildcard `*.ma-cabane.net` (Let's Encrypt, DNS-01 Hetzner), default certificate of Traefik ([docs/FLUX.md](docs/FLUX.md), « Certificates ») | 🔧 |
 | App names in blocky: `homelab.features.k3s.apps` (external-dns not needed for the private cluster) | ✅ |
 | Renovate: `renovate.json5` (Flux charts and images, 14 days minimum), `just renovate-check`, GitHub App Mend ([docs/FLUX.md](docs/FLUX.md), « Updates ») | ✅ |
-| VolSync (restic → `backup-private`), CloudNativePG (Barman → Garage) | ⬜ |
+| VolSync (restic → `backup-private`, `copyMethod: Snapshot`): backup and restore validated on a test PVC (`kubernetes/apps/private/volsync-pilot/`) | ✅ |
+| CloudNativePG (Barman → Garage) | ⬜ |
 | Monitoring | ⬜ |
 | Restore test of a PVC and a database on a new cluster ([docs/K3S-BACKUP.md](docs/K3S-BACKUP.md)) | ⬜ |
 | Off-site `rclone sync` on s3-01 (systemd timer, credentials in clan vars) | ⬜ (waits for the S3 account) |
@@ -214,7 +215,7 @@ off-site S3 works.
 |---|---|
 | Migrate from pve-01 to k3s: homepage, gatus, grafana/victoriametrics, open-webui | ⬜ |
 | Move ollama (VM `gpu-01`, dedicated GPU) and blocky (LXC `dns-01`) out of the cluster | ⬜ |
-| Move to OpenEBS ZFS LocalPV before the important stateful apps | ⬜ |
+| Move to OpenEBS ZFS LocalPV before the important stateful apps (k3s-priv-01 reinstalled root on ZFS, StorageClass `zfs`) | ✅ |
 | Wazuh (SIEM): manager, indexer and dashboard in the private cluster, agents on the NixOS hosts and the Proxmox nodes (see Security) | ⬜ |
 | OpenBao (free fork of Vault) + External Secrets Operator: dynamic secrets, after CloudNativePG (see Security) | ⬜ |
 
@@ -709,13 +710,12 @@ data.
   Hetzner. Between home and cloud, the latency forbids it anyway.
 - **Portability** comes from the backups, not from a shared storage.
 
-Limit of `local-path`: no **snapshots**. VolSync copies the volume while the app runs (`copyMethod: Direct`), so
-consistency is not guaranteed for SQLite or embedded databases. Meanwhile:
-- Postgres goes through CloudNativePG (consistent backup by design);
-- for the apps with SQLite, schedule the backup off-peak, or stop the app during the copy.
+Limit of `local-path`: no **snapshots**. VolSync would copy the volume while the app runs (`copyMethod: Direct`),
+with no consistency for SQLite or embedded databases: `local-path` only holds data that is not backed up.
 
-Planned evolution before migrating important stateful apps: **OpenEBS ZFS LocalPV** (ZFS inside the VM, on a 2nd
-disk). It gives CSI snapshots, hence consistent backups, and stays portable (also works on Hetzner).
+Data to back up: **OpenEBS ZFS LocalPV** (StorageClass `zfs`), one dataset per PVC under `rpool/k3s`, every k3s node
+being root on ZFS on a single disk (disko template `zfs-k3s-node`, also on Hetzner or bare metal). CSI snapshots:
+VolSync copies a frozen, crash-consistent state. Postgres still goes through CloudNativePG.
 
 ### Backups: restic, then rclone
 
@@ -746,9 +746,8 @@ VolSync provides **volume populators**: a PVC declared with `dataSourceRef: { ki
 filled from the last restic backup **before** the app starts. On a rebuilt cluster, Flux recreates the PVCs, which
 restore themselves.
 
-To validate during the pilot: the populator normally relies on snapshots, which `local-path` does not provide. With
-`local-path`, the restore goes directly into the PVC (`copyMethod: Direct`, `destinationPVC`), Flux applying the data
-before the app (`dependsOn`). The populator becomes the target method with ZFS LocalPV.
+The populator relies on a snapshot of the restored volume: method of the `zfs` PVCs, validated by the pilot. The
+direct restore into an existing PVC (`destinationPVC`) stays possible ([docs/K3S-BACKUP.md](docs/K3S-BACKUP.md)).
 
 One condition for the restore to work: **no secret that data depends on is generated in the cluster** (database
 password, app encryption key). They are all in Git (sops). Details in [docs/K3S-BACKUP.md](docs/K3S-BACKUP.md).

@@ -528,6 +528,128 @@ renovate-check *ARGS:
     min_age="$(python3 -c 'import re,sys; print(re.search(r"minimumReleaseAge:\s*.(\d+) days", open("renovate.json5").read()).group(1))')"
     python3 scripts/renovate_summary.py "$log" "$min_age"
 
+# Back up the data of APP now (VolSync, components/volsync), on top of its schedule
+[group('k3s')]
+k3s-backup-create APP CONTEXT="k3s-priv-01":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    for tool in kubectl jq; do
+      command -v "$tool" >/dev/null || { echo "error: $tool not found, load the devshell (nix develop)" >&2; exit 1; }
+    done
+    k() { kubectl --context "{{CONTEXT}}" -n "{{APP}}" "$@"; }
+    k get replicationsource "{{APP}}" >/dev/null
+    name="manual-$(date -u +%Y%m%dT%H%M%SZ)"
+    # trigger.manual replaces the schedule while it is set: always remove it
+    trap 'k patch replicationsource "{{APP}}" --type json -p "[{\"op\":\"remove\",\"path\":\"/spec/trigger/manual\"}]" >/dev/null 2>&1 || true' EXIT
+    k patch replicationsource "{{APP}}" --type merge -p "{\"spec\":{\"trigger\":{\"manual\":\"$name\"}}}" >/dev/null
+    echo "backup $name of {{APP}} ({{CONTEXT}}) started, waiting (60 min max)…"
+    for _ in $(seq 1 720); do
+      [ "$(k get replicationsource "{{APP}}" -o jsonpath='{.status.lastManualSync}')" = "$name" ] && break
+      sleep 5
+    done
+    status="$(k get replicationsource "{{APP}}" -o json | jq -c '.status')"
+    echo "$status" | jq -r '.latestMoverStatus.logs // empty'
+    [ "$(echo "$status" | jq -r '.lastManualSync')" = "$name" ] || { echo "error: backup not finished after 60 min (kubectl -n {{APP}} get pods)" >&2; exit 1; }
+    [ "$(echo "$status" | jq -r '.latestMoverStatus.result')" = "Successful" ] || { echo "error: backup failed" >&2; exit 1; }
+    echo "backup $name: OK"
+
+# List the backups (restic snapshots) of APP, read from Garage with the restic Secret of the cluster
+[group('k3s')]
+k3s-backup-list APP CONTEXT="k3s-priv-01":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    for tool in kubectl jq restic; do
+      command -v "$tool" >/dev/null || { echo "error: $tool not found, load the devshell (nix develop)" >&2; exit 1; }
+    done
+    k() { kubectl --context "{{CONTEXT}}" -n "{{APP}}" "$@"; }
+    secret="$(k get replicationsource "{{APP}}" -o jsonpath='{.spec.restic.repository}')"
+    # Credentials in the environment of this script only, never on disk
+    eval "$(k get secret "$secret" -o json \
+      | jq -r '.data | to_entries[] | "export \(.key)=\(.value | @base64d | @sh)"')"
+    echo "repository: $RESTIC_REPOSITORY"
+    restic snapshots --compact
+
+# Restore the data of APP from a backup (ASOF: "latest" or a date, 2026-12-30T03:00:00Z): stops the app, restores, restarts it
+[group('k3s')]
+k3s-backup-restore APP ASOF="latest" CONTEXT="k3s-priv-01":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    for tool in kubectl jq flux; do
+      command -v "$tool" >/dev/null || { echo "error: $tool not found, load the devshell (nix develop)" >&2; exit 1; }
+    done
+    app="{{APP}}" ctx="{{CONTEXT}}" asof="{{ASOF}}"
+    k() { kubectl --context "$ctx" -n "$app" "$@"; }
+    rs="$(k get replicationsource "$app" -o json)"
+    pvc="$(echo "$rs" | jq -r '.spec.sourcePVC')"
+    # Workloads mounting the PVC, with their replicas, to restart them after
+    workloads="$(k get deployment,statefulset -o json | jq -r --arg p "$pvc" '.items[]
+      | select(any(.spec.template.spec.volumes[]?; .persistentVolumeClaim.claimName == $p))
+      | "\(.kind | ascii_downcase)/\(.metadata.name) \(.spec.replicas)"')"
+    echo "Restore of $app ($ctx) from the backup: $asof"
+    echo "PVC $pvc: its current data are replaced (files absent from the backup are deleted)."
+    echo "Stopped during the restore: ${workloads:-(no workload)}"
+    read -r -p "Type the app name to confirm: " answer
+    [ "$answer" = "$app" ] || { echo "aborted" >&2; exit 1; }
+
+    rd="$app-restore"
+    ok=false
+    cleanup() {
+      k delete replicationdestination "$rd" --ignore-not-found >/dev/null || true
+      k patch replicationsource "$app" --type merge -p '{"spec":{"paused":false}}' >/dev/null || true
+      if $ok; then
+        while read -r w replicas; do
+          [ -n "$w" ] && k scale "$w" --replicas="$replicas" >/dev/null
+        done <<< "$workloads"
+        flux --context "$ctx" resume helmrelease --all -n "$app" >/dev/null 2>&1 || true
+        flux --context "$ctx" resume kustomization "$app" -n flux-system >/dev/null 2>&1 || true
+        echo "$app restarted"
+      else
+        echo "error: restore failed, $app left stopped (Flux suspended). Once fixed:" >&2
+        echo "  flux resume kustomization $app -n flux-system; flux resume helmrelease --all -n $app" >&2
+      fi
+    }
+    trap cleanup EXIT
+
+    # Flux and the scheduled backup must not undo or overlap the restore
+    flux --context "$ctx" suspend kustomization "$app" -n flux-system >/dev/null
+    flux --context "$ctx" suspend helmrelease --all -n "$app" >/dev/null 2>&1 || true
+    k patch replicationsource "$app" --type merge -p '{"spec":{"paused":true}}' >/dev/null
+    while read -r w _; do
+      [ -n "$w" ] && k scale "$w" --replicas=0 >/dev/null
+    done <<< "$workloads"
+    echo "waiting for the pods using $pvc to stop…"
+    for _ in $(seq 1 60); do
+      k get pods -o json | jq -e --arg p "$pvc" 'any(.items[];
+        any(.spec.volumes[]?; .persistentVolumeClaim.claimName == $p))' >/dev/null || break
+      sleep 5
+    done
+
+    echo "$rs" | jq --arg rd "$rd" --arg pvc "$pvc" --arg asof "$asof" '{
+      apiVersion: "volsync.backube/v1alpha1",
+      kind: "ReplicationDestination",
+      metadata: { name: $rd, namespace: .metadata.namespace },
+      spec: {
+        trigger: { manual: "restore" },
+        restic: ({
+          repository: .spec.restic.repository,
+          destinationPVC: $pvc,
+          copyMethod: "Direct",
+          enableFileDeletion: true,
+          cacheStorageClassName: "local-path",
+          moverSecurityContext: (.spec.restic.moverSecurityContext // {})
+        } + (if $asof == "latest" then {} else { restoreAsOf: $asof } end))
+      }
+    }' | k apply -f - >/dev/null
+    echo "restoring (60 min max)…"
+    for _ in $(seq 1 720); do
+      [ "$(k get replicationdestination "$rd" -o jsonpath='{.status.lastManualSync}')" = "restore" ] && break
+      sleep 5
+    done
+    status="$(k get replicationdestination "$rd" -o json | jq -c '.status')"
+    echo "$status" | jq -r '.latestMoverStatus.logs // empty'
+    [ "$(echo "$status" | jq -r '.latestMoverStatus.result')" = "Successful" ] && ok=true
+    $ok
+
 ###############################################################################
 # MikroTik (infra/network/<device>)
 ###############################################################################

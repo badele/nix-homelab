@@ -1,0 +1,27 @@
+apiVersion: volsync.backube/v1alpha1
+kind: ReplicationSource
+metadata:
+  name: ${APP}
+spec:
+  sourcePVC: ${APP}
+  trigger:
+    # Manual backup on top of it: just k3s-backup-create (trigger.manual)
+    schedule: "${VOLSYNC_SCHEDULE:=0 3 * * *}"
+  restic:
+    repository: ${APP}-volsync
+    copyMethod: Snapshot # ZFS snapshot, cloned into a temporary PVC, copied, deleted
+    volumeSnapshotClassName: zfs
+    storageClassName: zfs
+    cacheStorageClassName: local-path # restic index, not backed up
+    pruneIntervalDays: 7
+    retain:
+      daily: 7
+      weekly: 4
+      monthly: 6
+    moverSecurityContext:
+      runAsNonRoot: true
+      runAsUser: ${VOLSYNC_UID:=1000}
+      runAsGroup: ${VOLSYNC_GID:=1000}
+      fsGroup: ${VOLSYNC_GID:=1000}
+      seccompProfile:
+        type: RuntimeDefault

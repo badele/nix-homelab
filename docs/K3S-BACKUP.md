@@ -4,10 +4,11 @@ Procedures to back up, restore and move the applications of the k3s clusters
 (`k3s-private`, `k3s-public`, and `k3s-cloud` for disaster recovery). Overall
 architecture: [INFRA.md](../INFRA.md), section « Data and backups ».
 
-> Status: **being deployed** on `k3s-private`: ZFS LocalPV (StorageClass
-> `zfs`, snapshots) and VolSync are installed by Flux (`kubernetes/infra`).
+> Status: **deployed** on `k3s-private`: ZFS LocalPV (StorageClass `zfs`,
+> snapshots) and VolSync are installed by Flux (`kubernetes/infra`). Backup
+> (`copyMethod: Snapshot`) and restore (method A) validated on a test PVC.
 > The YAML snippets are validated by the pilot (test PVC in
-> `kubernetes/apps/private/volsync-test/`, then grist); the points still to
+> `kubernetes/apps/private/volsync-pilot/`, then grist); the points still to
 > check are marked **(to validate)**.
 
 ## Principles
@@ -58,92 +59,112 @@ used because it conflicts with Flux. This rule replaces it.
 
 ```
 s3://backup-private/                 # bucket of the k3s-private cluster
-├── <namespace>/<pvc>/               # one restic repository per PVC
-│   e.g. grist/data/, linkding/data/
+├── <app>/                           # one restic repository per app (its PVC)
+│   e.g. grist/, linkding/
 └── pg/<pg-cluster>/                 # CloudNativePG backups
 s3://backup-public/                  # bucket of the k3s-public cluster
-└── <namespace>/<pvc>/
+└── <app>/
 ```
 
-Each backed-up PVC has a Secret (encrypted by sops in Git):
+## Declaring the backup of an app
 
-```yaml
-apiVersion: v1
-kind: Secret
-metadata:
-  name: grist-data-restic
-  namespace: grist
-stringData:
-  RESTIC_REPOSITORY: s3:https://garage.ma-cabane.net/backup-private/grist/data
-  RESTIC_PASSWORD: <restic password of the cluster>
-  AWS_ACCESS_KEY_ID: <key of the backup-private bucket>
-  AWS_SECRET_ACCESS_KEY: <secret>
+The k3s equivalent of `clan.core.state`: the app declares its data, the
+backups and the restore follow. The kustomize component
+`kubernetes/components/volsync/` provides, for an app `<app>`:
+
+| Object | Role |
+|---|---|
+| PVC `<app>` (StorageClass `zfs`) | the data volume, used by the app (`existingClaim: <app>`). Created from the last backup (populator), empty for a new app |
+| `ReplicationSource <app>` | scheduled backup, retention 7 daily, 4 weekly, 6 monthly |
+| `ReplicationDestination <app>-dst` | restore of the PVC when it is created |
+| Secret `<app>-volsync` | repository `<base>/<app>`, restic password and Garage key, filled by Flux |
+
+The app has its own Flux Kustomization (`ks.yaml`), which fills the variables
+of the component:
+
+```
+kubernetes/apps/private/<app>/
+├── ks.yaml                # Flux Kustomization: postBuild variables
+└── app/
+    ├── kustomization.yaml # resources + components: [../../../../components/volsync]
+    ├── namespace.yaml
+    └── helmrelease.yaml   # the app, with existingClaim: ${APP}
 ```
 
-To avoid repeating these blocks in every app, a **kustomize component**
-`kubernetes/components/volsync/` is created. The app only provides the PVC
-name, its size and the schedule. **(to validate)**: substitution with Flux
-variables (`postBuild.substitute`) or patches.
-
-## Backing up a volume
-
 ```yaml
-apiVersion: volsync.backube/v1alpha1
-kind: ReplicationSource
-metadata:
-  name: grist-data
-  namespace: grist
+# ks.yaml (example: kubernetes/apps/private/volsync-pilot/ks.yaml)
 spec:
-  sourcePVC: grist-data
-  trigger:
-    schedule: "0 3 * * *"        # every day at 3 am, off-peak
-  restic:
-    repository: grist-data-restic
-    copyMethod: Snapshot         # ZFS snapshot, copied by restic, then deleted
-    volumeSnapshotClassName: zfs
-    storageClassName: zfs        # temporary PVC cloned from the snapshot
-    pruneIntervalDays: 7
-    retain:
-      daily: 7
-      weekly: 4
-      monthly: 6
+  path: ./kubernetes/apps/private/<app>/app
+  targetNamespace: <app>
+  timeout: 15m             # the PVC is restored before the app starts
+  postBuild:
+    substitute:
+      APP: <app>
+      VOLSYNC_CAPACITY: 5Gi            # default 1Gi
+      VOLSYNC_SCHEDULE: "30 2 * * *"   # cron, UTC; default "0 3 * * *" (4 am in Paris)
+      VOLSYNC_UID: "1000"              # owner of the app's files, default 1000
+      VOLSYNC_GID: "1000"
+    substituteFrom:
+      - kind: Secret
+        name: volsync-restic
 ```
+
+The credentials are in **one sops Secret per cluster**,
+`kubernetes/infra/private/volsync-restic.sops.yaml` (`flux-system`, applied by
+the Kustomization `infra`): `VOLSYNC_REPOSITORY_BASE`,
+`VOLSYNC_RESTIC_PASSWORD`, `VOLSYNC_S3_ACCESS_KEY_ID`,
+`VOLSYNC_S3_SECRET_ACCESS_KEY`, `VOLSYNC_S3_REGION`. No sops file per app.
+
+Flux substitutes `${…}` in **every** manifest of the app: a `${VAR}` that is
+not Flux's (a shell script in a ConfigMap, for example) is emptied. Exclude
+such a resource with the annotation
+`kustomize.toolkit.fluxcd.io/substitute: disabled`.
+
+## How a volume is backed up
 
 The PVCs to back up use the StorageClass **`zfs`** (OpenEBS ZFS LocalPV, one
 dataset per PVC under `rpool/k3s`, disko template `zfs-k3s-node`). VolSync
 takes a ZFS snapshot, clones it into a temporary PVC and restic copies that
-frozen state: crash-consistent, like after a power cut, which SQLite and the
-embedded databases survive. Postgres still goes through CloudNativePG.
+frozen state (`copyMethod: Snapshot`): crash-consistent, like after a power
+cut, which SQLite and the embedded databases survive. Postgres still goes
+through CloudNativePG. The restic cache (index of the repository) is on
+`local-path`: not backed up, not in `rpool/k3s`.
+
+Validated by the pilot (`kubernetes/apps/private/volsync-pilot/`). What it
+needs:
+- the pods may reach Garage: `podEgress.allowed` of the k3s feature (NixOS
+  firewall of the node), `192.168.244.32:443`;
+- `moverSecurityContext` (non-root, the uid/gid of the app's files:
+  `VOLSYNC_UID`/`VOLSYNC_GID`);
+- a volume with data: on an empty volume, restic skips the backup
+  (`Directory is empty skipping backup`, result `Successful`).
 
 `local-path` (no snapshots) only holds data that is not backed up. A copy of
 a `local-path` volume (`copyMethod: Direct`) is taken while the app writes:
 consistency is not guaranteed.
 
-### Triggering a backup right now
+## Commands
 
-Useful before a move or a risky operation. Changing the value of
-`trigger.manual` triggers an immediate backup, and `status.lastManualSync`
-takes this value when it is done.
+The equivalent of `clan backup create/list/restore`, on the cluster of the
+current kubeconfig (`k3s-priv-01` by default, last argument):
 
-```yaml
-spec:
-  trigger:
-    manual: before-move-2026-12-23
-```
+| Command | What it does |
+|---|---|
+| `just k3s-backup-create <app>` | backup now, on top of the schedule (before a move or a risky operation): sets `trigger.manual`, waits, prints the restic summary, removes `trigger.manual` (it replaces the schedule while set) |
+| `just k3s-backup-list <app>` | `restic snapshots` of the repository, from the admin workstation (credentials read from the cluster Secret, kept in memory) |
+| `just k3s-backup-restore <app> [latest\|<date>]` | restore into the existing PVC: asks to type the app name, suspends Flux and the scheduled backup, stops the workloads mounting the PVC, restores (`restoreAsOf` for a date, files absent from the backup deleted), then restarts everything. On failure the app stays stopped |
 
 ```bash
-kubectl -n grist get replicationsource grist-data -o jsonpath='{.status.lastManualSync}'
+just k3s-backup-create grist
+just k3s-backup-list grist
+just k3s-backup-restore grist 2026-12-30T03:00:00Z
 ```
-
-Note: `trigger.manual` replaces the schedule. Set it back to `schedule`
-afterwards (Git commit).
 
 ### Checking the backups
 
 ```bash
 kubectl get replicationsource -A                          # last sync, next sync, errors
-restic -r s3:https://garage…/backup-private/grist/data snapshots
-restic -r … check
+just k3s-backup-list <app>
 ```
 
 To watch in the monitoring: age of the last successful backup per
@@ -151,7 +172,9 @@ To watch in the monitoring: age of the last successful backup per
 
 ## Restoring a volume
 
-Two methods, depending on the storage.
+Two methods, both provided: A by the component (PVC created, rebuilt
+cluster), B by `just k3s-backup-restore` (existing PVC, back to a date). The
+YAML below shows what they create.
 
 ### A. Volume populator (restore when the PVC is created)
 
@@ -194,8 +217,10 @@ spec:
 
 The populator relies on the last restored state (`latestImage`), a
 **VolumeSnapshot**: the method of the `zfs` PVCs (`storageClassName: zfs`,
-`volumeSnapshotClassName: zfs` in the `ReplicationDestination`). **(to
-validate)** by the restore test.
+`volumeSnapshotClassName: zfs` in the `ReplicationDestination`). Validated by
+the pilot (restore test, provided by the component since): the PVC
+waits (`VolSyncPopulatorReplicationDestinationNoLatestImage` events, normal)
+until the restore is done, then is created from its snapshot.
 
 ### B. Direct restore into an existing PVC
 
