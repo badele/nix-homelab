@@ -139,6 +139,10 @@ needs:
 - a volume with data: on an empty volume, restic skips the backup
   (`Directory is empty skipping backup`, result `Successful`).
 
+The first backup runs as soon as the app is created, then on the schedule.
+On a rebuilt cluster it holds the restored data: the PVC is only bound once
+the populator has restored it.
+
 `local-path` (no snapshots) only holds data that is not backed up. A copy of
 a `local-path` volume (`copyMethod: Direct`) is taken while the app writes:
 consistency is not guaranteed.

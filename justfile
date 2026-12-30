@@ -51,6 +51,12 @@ SSHPASS := "nixosusb"
 @clan-vars-get HOST VARNAME:
     clan vars get {{HOST}} {{VARNAME}}
 
+# Rebuild the devshell (.envrc: use flake) from scratch, after a change of flakes/shells (new tool)
+[group('admin')]
+direnv-reload:
+    rm -rf .direnv
+    direnv reload
+
 ###############################################################################
 # Proxmox
 ###############################################################################
@@ -382,6 +388,26 @@ k3s-kubeconfig MACHINE:
     chmod 0600 "$out.tmp" && mv "$out.tmp" "$out"
     echo "$out written (cluster-admin, keep it private). Open a new shell, then: kubectl --context {{MACHINE}} get nodes"
 
+# Live state of Flux on cluster CONTEXT: Kustomizations and HelmReleases (Ctrl+C to quit)
+[group('k3s')]
+flux-status CONTEXT="k3s-priv-01":
+    watch -n 2 -t "flux --context {{CONTEXT}} get kustomizations; echo; flux --context {{CONTEXT}} get helmreleases -A"
+
+# Apply the last commit of GitHub now (Kustomization KS, with its Git source), instead of waiting for the interval
+[group('k3s')]
+flux-reconcile KS="flux-system" CONTEXT="k3s-priv-01":
+    flux --context {{CONTEXT}} reconcile kustomization {{KS}} -n flux-system --with-source
+
+# Stop Flux from applying Kustomization KS (manual change in the cluster); undo with flux-resume
+[group('k3s')]
+flux-suspend KS CONTEXT="k3s-priv-01":
+    flux --context {{CONTEXT}} suspend kustomization {{KS}} -n flux-system
+
+# Let Flux apply Kustomization KS again (and apply it now)
+[group('k3s')]
+flux-resume KS CONTEXT="k3s-priv-01":
+    flux --context {{CONTEXT}} resume kustomization {{KS}} -n flux-system
+
 # When Flux fetches main next on cluster MACHINE, and whether it already runs the last commit of GitHub
 [group('k3s')]
 flux-next MACHINE="k3s-priv-01":
@@ -611,7 +637,8 @@ k3s-backup-restore APP ASOF="latest" CONTEXT="k3s-priv-01":
     trap cleanup EXIT
 
     # Flux and the scheduled backup must not undo or overlap the restore
-    flux --context "$ctx" suspend kustomization "$app" -n flux-system >/dev/null
+    flux --context "$ctx" suspend kustomization "$app" -n flux-system >/dev/null 2>&1 \
+      || { echo "error: flux suspend kustomization $app failed" >&2; exit 1; }
     flux --context "$ctx" suspend helmrelease --all -n "$app" >/dev/null 2>&1 || true
     k patch replicationsource "$app" --type merge -p '{"spec":{"paused":true}}' >/dev/null
     while read -r w _; do
