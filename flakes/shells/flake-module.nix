@@ -96,6 +96,7 @@
           trivy # security scans (just k8s-scan)
           kubescape # posture scans (just k8s-kubescape)
           renovate # just renovate-check (renovate.json5)
+          restic # just k3s-backup-list (VolSync repositories in Garage)
 
           # Certificate
           step-cli

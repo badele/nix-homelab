@@ -10,3 +10,6 @@ resources:
   - ../base/volsync
   - sops-canary.sops.yaml
   - hetzner-token.sops.yaml
+  # Restic password and Garage key of the cluster, read by the apps through
+  # postBuild.substituteFrom (kubernetes/components/volsync)
+  - volsync-restic.sops.yaml

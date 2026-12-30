@@ -1,0 +1,24 @@
+# Restore of the PVC when it is created (populator): once, from the last
+# backup. Restore of an existing PVC to a date: just k3s-backup-restore.
+apiVersion: volsync.backube/v1alpha1
+kind: ReplicationDestination
+metadata:
+  name: ${APP}-dst
+spec:
+  trigger:
+    manual: restore-once
+  restic:
+    repository: ${APP}-volsync
+    copyMethod: Snapshot
+    volumeSnapshotClassName: zfs
+    storageClassName: zfs
+    cacheStorageClassName: local-path
+    capacity: ${VOLSYNC_CAPACITY:=1Gi}
+    accessModes: [ReadWriteOnce]
+    moverSecurityContext:
+      runAsNonRoot: true
+      runAsUser: ${VOLSYNC_UID:=1000}
+      runAsGroup: ${VOLSYNC_GID:=1000}
+      fsGroup: ${VOLSYNC_GID:=1000}
+      seccompProfile:
+        type: RuntimeDefault
