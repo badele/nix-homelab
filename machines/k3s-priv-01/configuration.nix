@@ -38,7 +38,7 @@ in
   ];
 
   homelab = {
-    nameServer = "192.168.244.1"; # blocky on constellation, same VLAN
+    nameServer = "192.168.244.32"; # blocky on s3-01, same VLAN
     host = {
       hostname = "k3s-priv-01";
       description = "Private k3s cluster (VM on pve-01)";

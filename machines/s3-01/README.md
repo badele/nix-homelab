@@ -3,7 +3,8 @@
 S3 storage of the homelab (formerly `blackbox`): Garage storing the backups of
 the k3s clusters (`backup-*` buckets), plus quota-limited buckets to test
 projects that use S3 (`test-*`). Kept on a dedicated machine so backups survive
-a failure of pve-01 or of the clusters. No application workload runs here. Architecture and backup
+a failure of pve-01 or of the clusters. It is also the private DNS (blocky),
+for the same reason. No application workload runs here. Architecture and backup
 strategy: [INFRA.md](../../INFRA.md) (phase 0a, « S3 storage machine: s3-01 »),
 [docs/K3S-BACKUP.md](../../docs/K3S-BACKUP.md).
 
@@ -86,6 +87,10 @@ through mgmt (`internet` instance in `machines/flake-module.nix`).
 - 📑 **[Garage](../../docs/features/garage.md)**: single-node S3,
   `https://garage.ma-cabane.net` (Caddy, ACME DNS-01). Buckets
   `backup-private` / `backup-public`, one key per cluster (clan vars).
+- 📑 **[blocky](../../docs/features/blocky.md)**: private DNS of the homelab
+  (names of every machine, ad blocking), moved from constellation. Answers on
+  `192.168.<vlan>.32` (lan, mgmt, infra), given by the DHCP of the router; DMZ
+  and IoT use the router. Second instance planned on `dns-01`.
 
 Planned: `rclone sync` to the offsite S3, `smartd`, ZFS snapshots of
 `crypt/var-lib`, Garage metrics in VictoriaMetrics.

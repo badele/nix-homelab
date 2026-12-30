@@ -76,6 +76,20 @@
       ansible.builtin.command: systemctl stop pve-net-rollback.timer
       changed_when: true
 
+- name: DNS of the node
+  ansible.builtin.copy:
+    dest: /etc/resolv.conf
+    content: |
+      # Managed by Ansible (infra/proxmox/ansible, role network)
+      search {{ pve_dns_search }}
+      {% for server in pve_dns_servers %}
+      nameserver {{ server }}
+      {% endfor %}
+    owner: root
+    group: root
+    mode: "0644"
+  when: pve_dns_servers | length > 0
+
 - name: Disable IPv6 on every interface except lo
   ansible.builtin.copy:
     dest: /etc/sysctl.d/90-disable-ipv6.conf

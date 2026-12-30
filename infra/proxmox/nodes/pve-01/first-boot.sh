@@ -14,8 +14,8 @@ TRUNK_MAC="4c:ea:41:6a:9a:d1"
 MGMT_VLAN=240
 MGMT_ADDR="192.168.240.16/24"
 MGMT_IP="${MGMT_ADDR%/*}"
-MGMT_GW="192.168.240.254" # Mikrotik (192.168.240.1 is only the DNS: no Internet through it)
-MGMT_DNS="192.168.240.1"
+MGMT_GW="192.168.240.254" # Mikrotik (the DNS, blocky on s3-01, does not route)
+MGMT_DNS="192.168.240.32"
 VLANS="32 40 240 244" # dmz iot mgmt infra (lan 254 = untagged)
 FQDN="pve-01.ma-cabane.net"
 HOST="pve-01"

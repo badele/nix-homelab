@@ -18,7 +18,7 @@ locals {
     }
   }
 
-  dns_servers = ["192.168.244.1"] # blocky (constellation), INFRA
+  dns_servers = ["192.168.244.32"] # blocky (s3-01), INFRA
 }
 
 resource "proxmox_virtual_environment_vm" "nixos" {
