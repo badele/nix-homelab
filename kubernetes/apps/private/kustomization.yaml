@@ -4,3 +4,4 @@ kind: Kustomization
 resources:
   - ../base/it-tools
   - volsync-pilot/ks.yaml
+  - grist/ks.yaml

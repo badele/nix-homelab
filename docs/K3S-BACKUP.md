@@ -345,6 +345,31 @@ bucket to the remote S3.
   lock and/or a `--backup-dir` on the remote side protect against a malicious
   deletion.
 
+## Loss of Garage (s3-01)
+
+The off-site copy holds the **same restic repositories** (same objects, same
+restic password). The recovery **rebuilds a Garage** and copies the buckets
+back into it; the clusters change nothing:
+
+1. Reinstall s3-01, or any NixOS machine with the feature `garage`
+   (`clan machines install`). The S3 keys are clan vars: the same keys are
+   created again, and `garage.ma-cabane.net` points to it (DNS of the
+   feature).
+2. Copy the buckets back from the off-site S3: `rclone sync <off-site>:backup-*
+   → Garage`, on the Garage machine (it holds the off-site credentials) ⬜
+   recipe to write with the off-site copy.
+3. The restores work as usual: same endpoint, same keys, same password.
+
+Not chosen: pointing the clusters to the off-site S3
+(`VOLSYNC_REPOSITORY_BASE` in `volsync-restic.sops.yaml`). Their
+`ReplicationSource` would then write into the off-site copy, and the next
+`rclone sync` Garage → off-site would delete these backups; the clusters would
+also hold the off-site credentials (see « Off-site copy »).
+
+Needed outside s3-01: the off-site credentials (clan vars, decrypted by the
+admin key) and the **restic password** of each cluster (sops in Git, plus a
+copy in pass).
+
 ## Full rebuild
 
 1. Recreate the machine (OpenTofu), install NixOS + k3s
@@ -352,13 +377,12 @@ bucket to the remote S3.
 2. Flux redeploys everything from Git, including the `ReplicationDestination`
    and the Postgres clusters in `recovery`.
 3. The volumes are restored (method A or B), then the apps start.
-4. If the local S3 is lost too: point the restic and CloudNativePG Secrets to
-   the **off-site S3** (or first copy it to a new Garage with rclone).
+4. If the local S3 is lost too: rebuild Garage first (« Loss of Garage »),
+   then steps 1 to 3.
 
-During a restore, the `ReplicationSource` of the new instance must **not** run
-before the restore is finished. Otherwise, a backup of an empty volume enters
-the history, and the retention may end up removing the good ones. Schedule
-them after the restore (or declare them in the « app » Kustomization).
+The `ReplicationSource` of the new instance does not back up an empty volume:
+its PVC is only bound once the populator has restored it, and its first
+backup holds the restored data.
 
 ## Tests
 
@@ -366,4 +390,4 @@ them after the restore (or declare them in the « app » Kustomization).
 |---|---|
 | During the pilot | Backup, then deletion of the PVC, then restore of a small stateful app. Move of a test app private → public |
 | For each new stateful app | Restore into a test namespace, and check that the app reads its data back (secrets rule) |
-| 1 to 2 times a year | Full rebuild of a cluster in a disposable VM, **from the off-site S3** |
+| 1 to 2 times a year | Full rebuild of a cluster in a disposable VM, **from the off-site S3**: Garage rebuilt in a disposable VM, buckets copied back, then the cluster restored from it |

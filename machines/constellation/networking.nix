@@ -103,7 +103,6 @@
         "it-tools"
         "victoriametrics"
         "victorialogs"
-        "grist"
         "mikrotik"
       ];
 

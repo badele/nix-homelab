@@ -17,15 +17,33 @@
       </tr>
       <tr>
         <th>Platform</th>
+        <td>k8s</td>
+      </tr>
+      <tr>
+        <th>Version</th>
+        <td>1.7.23</td>
+      </tr>
+      <tr>
+        <th>Site link</th>
+        <td><a href="https://github.com/gristlabs/grist-core">https://github.com/gristlabs/grist-core</a></td>
+      </tr>
+      <tr>
+        <th>Source</th>
+        <td><a href="../../kubernetes/apps/private/grist/app">kubernetes/apps/private/grist/app</a></td>
+      </tr>
+    </tbody>
+  </table>
+  <h2 id="legacy-nixos-recipe">Legacy NixOS recipe</h2>
+  <p>This app replaces a NixOS recipe, kept for now as a fallback (<a href="/docs/FLUX.md#migrating-a-nixos-recipe">Migrating a NixOS recipe</a>).</p>
+  <table>
+    <tbody>
+      <tr>
+        <th>Platform</th>
         <td>podman</td>
       </tr>
       <tr>
         <th>Version</th>
         <td>1.7.7</td>
-      </tr>
-      <tr>
-        <th>Site link</th>
-        <td><a href="https://github.com/sissbruecker/grist">https://github.com/sissbruecker/grist</a></td>
       </tr>
       <tr>
         <th>Source</th>

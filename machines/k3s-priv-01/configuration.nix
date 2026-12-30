@@ -111,6 +111,15 @@ in
           publish.dns = [ "private" ];
           publish.menu = [ "private" ];
         };
+        # Formerly on constellation (NixOS recipe, podman)
+        apps.grist = {
+          displayName = "grist";
+          category = "Essentials";
+          icon = "sh-grist";
+          description = "Next generation of spreadsheets";
+          publish.dns = [ "private" ];
+          publish.menu = [ "private" ];
+        };
       };
     };
   };

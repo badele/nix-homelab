@@ -204,7 +204,9 @@ redeploys it-tools without intervention.
 | Monitoring | ⬜ |
 | Restore test of a PVC and a database on a new cluster ([docs/K3S-BACKUP.md](docs/K3S-BACKUP.md)) | ⬜ |
 | Off-site `rclone sync` on s3-01 (systemd timer, credentials in clan vars) | ⬜ (waits for the S3 account) |
-| Test: restore a restic repository from the off-site S3 | ⬜ |
+| Garage recovery from the off-site S3: rebuilt Garage (`clan machines install`, same S3 keys from the clan vars) + `rclone sync` off-site → Garage (recipe), the clusters unchanged ([docs/K3S-BACKUP.md](docs/K3S-BACKUP.md), « Loss of Garage ») | ⬜ |
+| Test: Garage rebuilt in a disposable VM from the off-site S3, then an app restored from it | ⬜ |
+| Restic password of each cluster also in pass (needed to read the off-site copy) | ⬜ |
 
 Completion criterion: a stateful test app is restored automatically on a rebuilt cluster, and a restore from the
 off-site S3 works.
@@ -288,13 +290,18 @@ works with the manifests and the off-site backups.
   filters by destination, not by pod); the S3 key of the bucket stays the access control. To restrict it to the
   VolSync movers (label `app.kubernetes.io/created-by: volsync`): egress NetworkPolicies in every namespace, through
   the shared kustomize component `kubernetes/components/volsync/` (docs/K3S-BACKUP.md), with the grist migration ⬜.
+- k3s agent mode, once a second physical machine joins a trust level (see « Several physical machines later ») ⬜:
+  - feature k3s: `role = "agent"` (today fixed to `server`), `serverAddr`, a join token **per cluster** (shared clan
+    var, today one per machine), `nodeLabels` / `nodeTaints` options;
+  - agent nodes on the same disko template `zfs-k3s-node` (their own `rpool/k3s`);
+  - control plane: 1 server + agents (SQLite) until 3 physical machines; 3 servers (embedded etcd) only then.
 
 ### Consequences
 
 - **No stateful app before the end of phase 2** (local and off-site restores proven). The k3s pilot is an assumed
   exception: it-tools has no data.
 - **If s3-01 is lost too**: reinstall it (phase 0a), copy the buckets back from the off-site S3 with rclone, then
-  resume at phase 1.
+  resume at phase 1. The clusters never restore directly from the off-site S3 (see « Backup security »).
 - DNS is part of the prerequisites as long as it stays on the router. If it moves to s3-01, it is installed with
   phase 0a.
 
@@ -514,10 +521,18 @@ patches to them (domains, DNS provider, apps enabled or not). For a recovery on 
 
 ### Several physical machines later
 
-Rule: **one cluster per site and per trust level**. A new local machine joins the cluster of its trust level as an
-**agent** (`role = "agent"`, `serverAddr`, `tokenFile`). To reserve a machine for a use (GPU, storage…), use **labels
-and taints** (`services.k3s.nodeLabel` / `nodeTaint`), not one more cluster. With `local-path`, an app stays tied to
-the disk of its node. A disposable **lab** cluster remains possible to test the upgrades.
+Rule: **one cluster per site and per trust level**, never several single-node clusters for the same level. A new
+local machine joins the cluster of its trust level as an **agent** (`role = "agent"`, `serverAddr`, `tokenFile`; agent
+mode of the feature: « Ongoing » ⬜). To reserve a machine for a use (GPU, storage…), use **labels and taints**
+(`services.k3s.nodeLabel` / `nodeTaint`), not one more cluster: the jobs choose their node (`nodeSelector`,
+`tolerations`).
+
+Storage without network storage: each node has its own `rpool/k3s` (ZFS LocalPV). A stateful app stays on the node
+of its PVC; the stateless jobs run on any node. To move a stateful app, or to recover it when its node is down:
+backup, then restore on the other node (VolSync, docs/K3S-BACKUP.md), losing at most what was written since the last
+backup. Control plane: 1 server + agents until 3 physical machines (a 2-server etcd is worse than 1). Several nodes
+on the same physical machine bring no resilience. A disposable **lab** cluster remains possible to test the
+upgrades.
 
 ## Layer 3: NixOS base
 
@@ -757,7 +772,9 @@ password, app encryption key). They are all in Git (sops). Details in [docs/K3S-
 - **One bucket, one set of credentials and one restic password per cluster**, in the sops secrets of the cluster. The
   public one can neither read nor write the backups of the private one.
 - The clusters do **not** have the credentials of the off-site S3. Only the Garage machine has them (clan vars). A
-  compromised cluster cannot touch the off-site copy.
+  compromised cluster cannot touch the off-site copy. Also during a recovery: Garage is rebuilt and its buckets copied
+  back from the off-site S3, the clusters keep pointing to Garage (otherwise their backups would go to the off-site
+  copy, deleted by the next `rclone sync`).
 - If possible: **retention lock** (object lock) on the off-site S3.
 - The public cluster (DMZ) needs a **precise network exception** to reach Garage: DMZ → Garage, S3 port only.
   Otherwise, the public one backs up directly to the off-site S3, with its own bucket.

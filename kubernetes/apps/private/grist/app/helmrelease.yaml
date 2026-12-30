@@ -1,0 +1,122 @@
+# grist, single-user (no login system, like the NixOS recipe it replaces).
+# The image runs non-root directly (its entrypoint only switches user when
+# started as root): uid 1000 owns /persist (VOLSYNC_UID of ks.yaml).
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: grist
+  annotations:
+    # docs/features/flux.md: shown in docs/all-features.md (just doc-update)
+    homelab/description: Next generation of spreadsheets
+    homelab/category: Essentials
+    homelab/display-name: grist
+    homelab/icon: grist
+    homelab/url: https://github.com/gristlabs/grist-core
+spec:
+  interval: 1h
+  chartRef:
+    kind: OCIRepository
+    name: app-template
+    namespace: flux-system
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    remediation:
+      retries: 3
+  values:
+    controllers:
+      grist:
+        strategy: Recreate # ReadWriteOnce volume
+        containers:
+          app:
+            image:
+              repository: docker.io/gristlabs/grist
+              tag: 1.7.23
+            env:
+              APP_HOME_URL: https://grist.ma-cabane.net
+              HOME: /tmp # no home directory for uid 1000 in the image
+              # New install: skip the Quick setup gate (boot key, login choice),
+              # straight into service in single-user mode like the NixOS recipe
+              GRIST_IN_SERVICE: "true"
+              # No longer set by the image (1.7.23 Dockerfile): keep the
+              # behavior of the NixOS recipe (gVisor needs rights the pod has not)
+              GRIST_SANDBOX_FLAVOR: unsandboxed
+            envFrom:
+              - secretRef:
+                  # secret.sops.yaml: GRIST_SESSION_SECRET, and GRIST_DEFAULT_EMAIL (owner of
+                  # the documents: same as homelab.domainEmailAdmin of constellation)
+                  name: grist-secret
+            probes:
+              liveness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /status
+                    port: 8484
+                  periodSeconds: 30
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /status
+                    port: 8484
+                  periodSeconds: 10
+              startup:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /status
+                    port: 8484
+                  periodSeconds: 5
+                  failureThreshold: 60
+            resources:
+              requests:
+                cpu: 50m
+                memory: 256Mi
+              limits:
+                memory: 1Gi
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop: ["ALL"]
+    defaultPodOptions:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+    persistence:
+      data:
+        existingClaim: ${APP} # PVC of components/volsync
+        globalMounts:
+          - path: /persist
+      tmp:
+        type: emptyDir
+        globalMounts:
+          - path: /tmp
+    service:
+      app:
+        controller: grist
+        ports:
+          http:
+            port: 8484
+    ingress:
+      app:
+        className: traefik
+        annotations:
+          traefik.ingress.kubernetes.io/router.middlewares: ${APP}-security-headers@kubernetescrd
+        hosts:
+          - host: grist.ma-cabane.net
+            paths:
+              - path: /
+                service:
+                  identifier: app
+                  port: http

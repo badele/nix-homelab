@@ -319,8 +319,8 @@ just doc-update
       <td>
         <a href="/docs/features/grist.md">grist 📚</a>
       </td>
-      <td>podman</td>
-      <td>1.7.7</td>
+      <td>k8s</td>
+      <td>1.7.23</td>
       <td>Next generation of spreadsheets</td>
     </tr>
     <tr>
@@ -512,6 +512,16 @@ just doc-update
     </tr>
   </thead>
   <tbody>
+    <tr>
+      <td align="center">
+        <img src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/grist.png" width="48" height="48" alt="grist"/>
+      </td>
+      <td><a href="/docs/features/grist.md#legacy-nixos-recipe">grist 📚</a></td>
+      <td>podman(1.7.7)</td>
+      <td>k3s(1.7.23)</td>
+      <td><a href="/kubernetes/apps/private/grist">kubernetes/apps/private/grist</a></td>
+      <td><a href="/modules/nixos/features/grist">modules/nixos/features/grist</a></td>
+    </tr>
     <tr>
       <td align="center">
         <img src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/it-tools.png" width="48" height="48" alt="it-tools"/>
