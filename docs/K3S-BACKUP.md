@@ -4,9 +4,10 @@ Procedures to back up, restore and move the applications of the k3s clusters
 (`k3s-private`, `k3s-public`, and `k3s-cloud` for disaster recovery). Overall
 architecture: [INFRA.md](../INFRA.md), section « Data and backups ».
 
-> Status: **target, not in place yet.** The YAML snippets are sketches to be
-> validated during the pilot (`k3s-private`). The points to check are marked
-> **(to validate)**.
+> Status: **being deployed** on `k3s-private`: ZFS LocalPV (StorageClass
+> `zfs`, snapshots) and VolSync are installed by Flux (`kubernetes/infra`).
+> The YAML snippets are validated by the pilot (test PVC, then grist); the
+> points still to check are marked **(to validate)**.
 
 ## Principles
 
@@ -97,7 +98,9 @@ spec:
     schedule: "0 3 * * *"        # every day at 3 am, off-peak
   restic:
     repository: grist-data-restic
-    copyMethod: Direct           # local-path: no snapshots, live copy
+    copyMethod: Snapshot         # ZFS snapshot, copied by restic, then deleted
+    volumeSnapshotClassName: zfs
+    storageClassName: zfs        # temporary PVC cloned from the snapshot
     pruneIntervalDays: 7
     retain:
       daily: 7
@@ -105,13 +108,15 @@ spec:
       monthly: 6
 ```
 
-With `local-path`, `copyMethod: Direct` copies the volume while the app runs:
-**consistency is not guaranteed** for SQLite and embedded databases. As long
-as `local-path` is used:
-- Postgres goes through CloudNativePG (consistent by design);
-- for apps with SQLite, back up off-peak, or stop the app during the copy;
-- before the important stateful apps: move to **OpenEBS ZFS LocalPV**, which
-  provides snapshots, then `copyMethod: Snapshot`.
+The PVCs to back up use the StorageClass **`zfs`** (OpenEBS ZFS LocalPV, one
+dataset per PVC under `rpool/k3s`, disko template `zfs-k3s-node`). VolSync
+takes a ZFS snapshot, clones it into a temporary PVC and restic copies that
+frozen state: crash-consistent, like after a power cut, which SQLite and the
+embedded databases survive. Postgres still goes through CloudNativePG.
+
+`local-path` (no snapshots) only holds data that is not backed up. A copy of
+a `local-path` volume (`copyMethod: Direct`) is taken while the app writes:
+consistency is not guaranteed.
 
 ### Triggering a backup right now
 
@@ -164,6 +169,8 @@ spec:
   restic:
     repository: grist-data-restic
     copyMethod: Snapshot
+    storageClassName: zfs
+    volumeSnapshotClassName: zfs
     capacity: 5Gi
     accessModes: [ReadWriteOnce]
 ---
@@ -174,6 +181,7 @@ metadata:
   namespace: grist
 spec:
   accessModes: [ReadWriteOnce]
+  storageClassName: zfs
   resources:
     requests:
       storage: 5Gi
@@ -183,12 +191,12 @@ spec:
     name: grist-data-dst
 ```
 
-**(to validate)**: the populator relies on the last restored state
-(`latestImage`), normally a **VolumeSnapshot**. With `local-path`, which has
-no snapshots, it probably does not work. It is the target method once on
-**ZFS LocalPV**.
+The populator relies on the last restored state (`latestImage`), a
+**VolumeSnapshot**: the method of the `zfs` PVCs (`storageClassName: zfs`,
+`volumeSnapshotClassName: zfs` in the `ReplicationDestination`). **(to
+validate)** by the restore test.
 
-### B. Direct restore into the PVC (`local-path`)
+### B. Direct restore into an existing PVC
 
 1. The app is stopped (`replicas: 0`) or not deployed yet.
 2. The PVC exists, empty.

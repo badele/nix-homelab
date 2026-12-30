@@ -1,0 +1,9 @@
+# privileged: the node plugin (DaemonSet) runs privileged, on the host network,
+# with the host root mounted (it runs the zfs binary of NixOS through chroot).
+# Nothing else may run in this namespace.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: zfs-localpv
+  labels:
+    pod-security.kubernetes.io/enforce: privileged

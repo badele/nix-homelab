@@ -6,5 +6,7 @@ kind: Kustomization
 resources:
   - ../base/sources
   - ../base/cert-manager
+  - ../base/zfs-localpv
+  - ../base/volsync
   - sops-canary.sops.yaml
   - hetzner-token.sops.yaml

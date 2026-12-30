@@ -73,7 +73,7 @@ bridges are in place, the OpenTofu token opens the API.
 ```bash
 just machine-add <name>
 clan machines update-hardware-config <name> --backend nixos-facter --target-host root@<ip>
-just nixos-apply-disko <name> <template> <disk-id>   # btrfs-k3s-node for a k3s node
+just nixos-apply-disko <name> <template> <disk-id>   # zfs-k3s-node for a k3s node
 ```
 
 **Completion criterion**: `machines/<name>/facter.json` and

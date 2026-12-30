@@ -255,6 +255,28 @@ just doc-update
     </tr>
     <tr>
       <td align="center">
+        <img src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/restic.png" width="48" height="48" alt="VolSync"/>
+      </td>
+      <td>
+        <a href="https://volsync.readthedocs.io">VolSync</a>
+      </td>
+      <td>k8s</td>
+      <td>0.17.0</td>
+      <td>Backups of the volumes to S3 (restic)</td>
+    </tr>
+    <tr>
+      <td align="center">
+        <img src="https://cdn.jsdelivr.net/gh/Templarian/MaterialDesign/svg/harddisk.svg" width="48" height="48" alt="ZFS LocalPV"/>
+      </td>
+      <td>
+        <a href="https://github.com/openebs/zfs-localpv">ZFS LocalPV</a>
+      </td>
+      <td>k8s</td>
+      <td>2.11.2</td>
+      <td>ZFS volumes with snapshots for the PVCs to back up</td>
+    </tr>
+    <tr>
+      <td align="center">
         <img src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/zitadel.png" width="48" height="48" alt="ZITADEL"/>
       </td>
       <td>

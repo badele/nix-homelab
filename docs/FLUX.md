@@ -285,14 +285,17 @@ Every Ingress of the cluster gets valid HTTPS without TLS settings of its own:
 
 ### Hetzner token (once)
 
-The same token as Caddy on the NixOS hosts: the shared clan var
-`private_dns_api_key` (Hetzner API token, Read & Write, project of the
-`ma-cabane.net` zone). It is copied into a SOPS file of the cluster, never
-written in clear on disk: sops reads the Secret from stdin, and
-`--filename-override` applies the `.sops.yaml` rule of the cluster (admin key +
-Flux key).
+The token of the private DNS records, shared by everything of the homelab
+that writes them (Hetzner API token, Read & Write, project of the
+`ma-cabane.net` zone, named `<year>-nix-homelab-private-dns` at Hetzner): the
+same value as the clan var `private_dns_api_key` of Caddy.
+
+Typed at a hidden prompt (not in the shell history), never written in clear on
+disk: sops reads the Secret from stdin, and `--filename-override` applies the
+`.sops.yaml` rule of the cluster (admin key + Flux key).
 
 ```bash
+read -rs "token?Hetzner token: " && echo   # zsh; bash: read -rsp "Hetzner token: " token
 {
 cat <<EOF
 apiVersion: v1
@@ -301,19 +304,22 @@ metadata:
   name: hetzner-secret
   namespace: cert-manager
 stringData:
-  api-token: $(clan vars get constellation private_dns_api_key/acme_api_key)
+  api-token: ${token}
 EOF
 } | sops encrypt --filename-override kubernetes/infra/private/hetzner-token.sops.yaml \
     > kubernetes/infra/private/hetzner-token.sops.yaml
+unset token
 
 grep api-token kubernetes/infra/private/hetzner-token.sops.yaml                    # must be ENC[…]
 sops decrypt kubernetes/infra/private/hetzner-token.sops.yaml | grep -c api-token  # 1: decryptable
 ```
 
-- It is a copy: after regenerating the clan var, run the command again.
-- Revoking this token stops the renewals of both Caddy and cert-manager (the
-  issued certificates stay valid up to 90 days). For a token dedicated to the
-  cluster, put it in place of the `clan vars get` above.
+- Rotation: create the new token, run the command again, merge (Flux applies
+  it), regenerate the clan var (`clan vars generate <machine> --generator
+  private_dns_api_key --regenerate`) and redeploy the Caddy hosts, then revoke
+  the old token at Hetzner.
+- Revoking it stops the renewals of both Caddy and cert-manager (the issued
+  certificates stay valid up to 90 days).
 
 ### Staging, then production
 

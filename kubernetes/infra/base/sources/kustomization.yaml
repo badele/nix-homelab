@@ -3,3 +3,5 @@ kind: Kustomization
 resources:
   - app-template.yaml
   - cert-manager.yaml
+  - volsync.yaml
+  - zfs-localpv.yaml

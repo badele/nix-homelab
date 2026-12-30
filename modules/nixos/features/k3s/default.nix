@@ -293,6 +293,22 @@ in
         description = "Bundled k3s components to disable";
       };
 
+      zfsStorage = {
+        enable = mkEnableOption ''
+          ZFS LocalPV storage: one dataset per PVC under rpool/k3s (disko
+          template zfs-k3s-node), snapshots for the VolSync backups. The
+          operator itself is deployed by Flux (kubernetes/infra)
+        '';
+        arcMaxMiB = mkOption {
+          type = int;
+          default = 1024;
+          description = ''
+            ZFS ARC cap, in MiB. On a Proxmox VM the host caches the disk too
+            (ZFS on ZFS): keep it small, the RAM goes to the pods.
+          '';
+        };
+      };
+
       apiAllowedSources = mkOption {
         type = listOf str;
         default = [ ];
@@ -593,8 +609,22 @@ in
         ++ cfg.extraFlags;
       };
 
-      # PVC data: never start k3s before its mount (subvolume @k3s-storage of
-      # the disko template btrfs-k3s-node), or it would write into @root
+      # ZFS LocalPV: the node plugin runs the zfs binary of the host
+      # (chroot /host, zfs.bin = /run/current-system/sw/bin/zfs)
+      boot.supportedFilesystems = mkIf cfg.zfsStorage.enable [ "zfs" ];
+      boot.kernelParams = mkIf cfg.zfsStorage.enable [
+        "zfs.zfs_arc_max=${toString (cfg.zfsStorage.arcMaxMiB * 1024 * 1024)}"
+      ];
+      assertions = [
+        {
+          assertion = cfg.zfsStorage.enable -> config.networking.hostId != null;
+          message = "homelab.features.k3s.zfsStorage: networking.hostId must be set";
+        }
+      ];
+
+      # local-path PVC data: never start k3s before its mount (subvolume
+      # @k3s-storage of btrfs-k3s-node, dataset local/k3s-storage of
+      # zfs-k3s-node), or it would write into the root filesystem
       systemd.services.k3s.unitConfig.RequiresMountsFor = [ "/var/lib/rancher/k3s/storage" ];
 
       # root on the node (console, SSH): kubectl / k9s without extra setup

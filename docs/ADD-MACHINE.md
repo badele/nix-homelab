@@ -111,7 +111,8 @@ Templates are local, in `templates/disko/`:
 ```bash
 ls templates/disko/
 # btrfs-single-disk-subvolumes        one disk, btrfs
-# btrfs-k3s-node                      one disk, btrfs + @k3s-storage (k3s nodes, PVC data)
+# btrfs-k3s-node                      one disk, btrfs + @k3s-storage (k3s nodes, before ZFS LocalPV)
+# zfs-k3s-node                        one disk, root on ZFS + rpool/k3s (k3s nodes, PVCs with snapshots)
 # luks-btrfs-single-disk-subvolumes   one disk, LUKS + btrfs
 # zfs-root-mirrored-esp               several disks, root on ZFS (see below)
 ```
