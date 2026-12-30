@@ -297,13 +297,11 @@ in
       ];
       vector.victorialogs.enable = true;
 
-      grist.enable = true;
-      grist.openFirewall = true;
-      grist.publish.dns = [ "private" ];
-      grist.dnsTargetAddress = allocateIPForService "infra" "grist";
-      grist.listenInterfaces = lib.mkForce [
-        "br-infra"
-      ];
+      # grist: moved to k3s-priv-01 (Flux, kubernetes/apps/private/grist),
+      # started empty. Disabled here; its data stay in /data/podman/grist.
+      # Rollback: the previous settings (git history), with its address in
+      # ./networking.nix.
+      grist.enable = false;
 
       mikrotik = {
         enable = true;
