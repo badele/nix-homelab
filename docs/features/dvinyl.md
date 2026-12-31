@@ -44,6 +44,8 @@ physical collections: vinyls, CDs, books, movies, games, LEGO, board games, or
 item types of your own. It runs as a single Node.js container with one SQLite
 file, no external database.
 
+![DVinyl interface](../imgs/dvinyl.png)
+
 ## Why Use DVinyl?
 
 > Know what is on the shelf, who borrowed it, and what is missing
