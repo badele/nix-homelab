@@ -1374,14 +1374,14 @@ demo-nixos-install hostname targetip port="22":
     qemu-system-x86_64 -enable-kvm -smp 2 -m 4096 --bios $UEFI_FILE -device virtio-vga -net nic,model=virtio-net-pci -net user,hostfwd=tcp::2222-:22 -drive file=disk-demo.raw,format=raw -cdrom result/iso/nixos-*.iso &
 
 # (type ESC for select boot device)
-# Test NixOS installation deployment on qemu virutal machine
+# Test NixOS installation deployment on qemu virtual machine
 [group('demo')]
 @demo-qemu-nixos-install: demo-init-credentials demo-start
     ssh-keygen -R "[127.0.0.1]:2222"
     just demo-nixos-install demovm 127.0.0.1 2222
 
 # (type ESC for select boot device)
-# Test NixOS update deployment on qemu virutal machine
+# Test NixOS update deployment on qemu virtual machine
 [group('demo')]
 @demo-qemu-nixos-update: demo-start
     ssh-keygen -R "[127.0.0.1]:2222"
