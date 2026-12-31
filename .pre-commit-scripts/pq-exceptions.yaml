@@ -1,0 +1,11 @@
+# Owners whose age key is still classic (X25519), allowed with a warning by
+# check-pq-recipients.py (hook pq-recipients). Any other classic key fails, and so
+# does an entry with no classic key left: remove it once the key is post-quantum.
+# Plan: INFRA.md, « Post-quantum sops ».
+machine:
+  houston: retires with its move to k3s (nothing to migrate)
+  constellation: retires with its move to k3s (nothing to migrate)
+  gagarin: retires with its move to k3s (nothing to migrate)
+  airlock: new post-quantum machine key to make (just nixos-rotate-machine-key)
+  badxps: new post-quantum machine key to make (just nixos-rotate-machine-key)
+  cab1e: new post-quantum machine key to make (just nixos-rotate-machine-key)
