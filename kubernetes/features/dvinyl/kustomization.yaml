@@ -1,0 +1,11 @@
+# Feature dvinyl: the application, the same for every instance (like a NixOS
+# feature). An instance (kubernetes/apps/<cluster>/dvinyl-NN/) sets the options
+# of ./options.yaml in its ks.yaml and adds its secret.sops.yaml.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespace.yaml
+  - middleware.yaml
+  - helmrelease.yaml
+components:
+  - ../../components/volsync

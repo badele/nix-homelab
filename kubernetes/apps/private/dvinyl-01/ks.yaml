@@ -1,0 +1,31 @@
+# Instance dvinyl-01 of the feature dvinyl (kubernetes/features/dvinyl): the
+# options of ../../../features/dvinyl/options.yaml (and of the component
+# volsync), checked by just k8s-check.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: dvinyl-01
+  namespace: flux-system
+spec:
+  path: ./kubernetes/apps/private/dvinyl-01
+  targetNamespace: dvinyl-01
+  interval: 10m
+  retryInterval: 1m
+  timeout: 15m # the PVC is restored from the last backup before DVinyl starts
+  prune: true
+  wait: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  decryption:
+    provider: sops
+    secretRef:
+      name: sops-age
+  postBuild:
+    substitute:
+      APP: dvinyl-01
+      APP_HOST: mediatheque.ma-cabane.net
+      VOLSYNC_CAPACITY: 5Gi # item images
+    substituteFrom:
+      - kind: Secret
+        name: volsync-restic

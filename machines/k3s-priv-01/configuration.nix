@@ -120,6 +120,15 @@ in
           publish.dns = [ "private" ];
           publish.menu = [ "private" ];
         };
+        # DVinyl (kubernetes/features/dvinyl, instance dvinyl-01)
+        apps.mediatheque = {
+          displayName = "DVinyl";
+          category = "Essentials";
+          icon = "sh-dvinyl";
+          description = "Catalog of physical collections (vinyls, CDs, books, games)";
+          publish.dns = [ "private" ];
+          publish.menu = [ "private" ];
+        };
       };
     };
   };

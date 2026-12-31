@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ${APP}
+  labels:
+    # DVinyl runs non-root (uid 1000): restricted would fit; enforced at
+    # baseline like grist until the VolSync movers are checked against it
+    pod-security.kubernetes.io/enforce: baseline
+    pod-security.kubernetes.io/warn: restricted

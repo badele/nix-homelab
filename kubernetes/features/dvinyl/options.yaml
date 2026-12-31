@@ -1,0 +1,9 @@
+# Options of an instance of dvinyl (ks.yaml, postBuild.substitute), checked by
+# just k8s-check. Those of the component volsync (kubernetes/components/
+# volsync/options.yaml) are options of dvinyl too.
+APP_HOST:
+  required: true
+  description: Domain of the instance (Ingress, PUBLIC_URL), e.g. dvinyl.ma-cabane.net
+# The secret.sops.yaml of the instance (Secret dvinyl-secret) holds PASSJWT,
+# SESSION_SECRET, SETUP_TOKEN and the optional API keys (DISCOGS_TOKEN,
+# TMDB_API_KEY...): not options, never in clear.

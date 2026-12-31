@@ -5,3 +5,4 @@ kind: Kustomization
 resources:
   - it-tools-01/ks.yaml
   - grist-01/ks.yaml
+  - dvinyl-01/ks.yaml

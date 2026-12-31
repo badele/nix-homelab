@@ -1,0 +1,14 @@
+# Security headers. No Content-Security-Policy: covers come from the metadata
+# sources (Discogs, TMDB...). Camera allowed for the site itself (barcode scan).
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: security-headers
+spec:
+  headers:
+    stsSeconds: 31536000
+    stsIncludeSubdomains: true
+    contentTypeNosniff: true
+    customFrameOptionsValue: SAMEORIGIN
+    referrerPolicy: strict-origin-when-cross-origin
+    permissionsPolicy: "geolocation=(), microphone=(), camera=(self)"
