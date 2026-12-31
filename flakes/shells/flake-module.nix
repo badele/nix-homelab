@@ -42,6 +42,7 @@
           nix
           plantuml
           pre-commit
+          nixfmt # pre-commit hook (just precommit-check)
           inputs'.nixpkgs-master.legacyPackages.termshot
 
           # Testing nix-homelab
@@ -110,6 +111,18 @@
           #
         ];
         env.UEFI_FILE = uefi_file;
+      };
+
+      # Light shell for the pre-commit hooks (just precommit-ci, .github/workflows/pre-commit.yml):
+      # only packages of the binary cache, no clan-cli, OpenTofu plugins or nixpkgs-master.
+      devShells.ci = pkgs.mkShellNoCC {
+        packages = with pkgs; [
+          git
+          just
+          pre-commit
+          nixfmt # hook nixfmt
+          (python3.withPackages (p: [ p.pyyaml ])) # hook k8s-check
+        ];
       };
     };
 }

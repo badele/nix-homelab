@@ -248,12 +248,12 @@ works with the manifests and the off-site backups.
 
 - **Renovate + CI** from phase 1 on: charts and images in `kubernetes/`, `appImage` pinned on the remote servers,
   monthly `flake.lock`, build of the machines and `clan vars check`.
-  - pre-commit CI ⬜ (`.github/workflows/pre-commit.disable` today, set aside because the devshell was long to
-    build): a light `devShells.ci` (only binary-cache packages: just, pre-commit, Python + pyyaml, nixpkgs-fmt, deno,
-    kubectl, fluxcd; not OpenTofu with plugins, gosect, nixpkgs-master, clan-cli), `just ci` =
-    `nix develop .#ci -c pre-commit run --all-files` to reproduce the CI locally (measure its first build first), then
-    the workflow with Nix and a cache of the store (`nix-community/cache-nix-action` or `magic-nix-cache`);
-    `SKIP=docupdate` (evaluates every machine, stays local). `just k8s-check` then runs the same everywhere.
+  - pre-commit CI 🔧 (`.github/workflows/pre-commit.yml`): light `devShells.ci` (git, just, pre-commit, nixfmt,
+    Python + pyyaml; binary cache only), `just precommit-ci` runs the same command as GitHub
+    (`nix develop .#ci -c just ci`, with `SKIP=docupdate,no-commit-to-branch`: docupdate evaluates every
+    machine and stays local), store cached by `nix-community/cache-nix-action`. Hook `nixfmt` (the style of the repo)
+    replaces `nixpkgs-fmt`; files written by tools (`sops/`, `vars/`, `inventory.json`, `*.tfstate`) excluded. ✅
+    once the first run is green; measure its duration.
 - Disk encryption of the servers (network-bound: Clevis in the initrd + Tang): Tang on the rb4011 router, VLAN infra
   `192.168.244.253:7654` (`infra/network/rb4011/`) 🔧; pilot LUKS + Clevis on k3s-priv-01 (reinstall = phase 1
   rebuild test) ⬜; s3-01: `rpool/crypt` (root, `/var/lib`, `/home`) unlocked in the initrd by Clevis + Tang,

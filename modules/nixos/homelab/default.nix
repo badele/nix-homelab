@@ -352,8 +352,7 @@ let
     machineName: addressSelector:
     let
       machineExists = hasAttr machineName config.homelab.hosts.sharedHosts;
-      sharedHost =
-        if machineExists then config.homelab.hosts.sharedHosts.${machineName} else { };
+      sharedHost = if machineExists then config.homelab.hosts.sharedHosts.${machineName} else { };
       host = sharedHost.host or { };
       addresses = host.addresses or { };
       interfaces = sharedHost.interfaces or { };
@@ -365,7 +364,9 @@ let
           defaultAddressRef
         else if addressSelector == "management" && managementAddressRef != null then
           managementAddressRef
-        else if addressSelector == "public" && !(hasAttr addressSelector addresses) && publicAddressRef != null then
+        else if
+          addressSelector == "public" && !(hasAttr addressSelector addresses) && publicAddressRef != null
+        then
           publicAddressRef
         else
           addressSelector;
@@ -466,8 +467,7 @@ let
           map (
             source:
             map (
-              port:
-              ''iifname "${listenInterface}" ip saddr ${source.address} tcp dport ${toString port} accept''
+              port: ''iifname "${listenInterface}" ip saddr ${source.address} tcp dport ${toString port} accept''
             ) ports
           ) allowedSources
         ) cfg.listenInterfaces
@@ -486,12 +486,12 @@ let
         interfaces = mkIf (cfg.openFirewall && !hasRestrictedSources) (mkFirewallInterfaces cfg ports);
       }
       (mkIf hasRestrictedSources {
-        extraCommands = mkIf (
-          !config.networking.nftables.enable
-        ) (mkFirewallExtraCommands cfg ports allowedSources);
-        extraInputRules = mkIf (
-          config.networking.nftables.enable
-        ) (mkFirewallExtraInputRules cfg ports allowedSources);
+        extraCommands = mkIf (!config.networking.nftables.enable) (
+          mkFirewallExtraCommands cfg ports allowedSources
+        );
+        extraInputRules = mkIf (config.networking.nftables.enable) (
+          mkFirewallExtraInputRules cfg ports allowedSources
+        );
       })
     ];
 
@@ -509,9 +509,9 @@ let
   resolveNetworkdIPv4Addresses =
     interfaceName:
     let
-      networks = filter (
-        n: (n.matchConfig.Name or null) == interfaceName
-      ) (attrValues config.systemd.network.networks);
+      networks = filter (n: (n.matchConfig.Name or null) == interfaceName) (
+        attrValues config.systemd.network.networks
+      );
       cidrToIP = cidr: head (splitString "/" cidr);
       extractAddrs =
         netCfg:
@@ -543,7 +543,9 @@ let
   resolveInterfacePrimaryIPv4Address =
     interfaceName:
     let
-      scriptedAddresses = attrByPath [ interfaceName "ipv4" "addresses" ] [ ] config.networking.interfaces;
+      scriptedAddresses =
+        attrByPath [ interfaceName "ipv4" "addresses" ] [ ]
+          config.networking.interfaces;
       networkdAddresses = resolveNetworkdIPv4Addresses interfaceName;
     in
     if scriptedAddresses != [ ] then
@@ -601,8 +603,7 @@ let
             machineServices = config.homelab.integrations.sharedServices.${machineName} or { };
           in
           map (
-            serviceName:
-            nameValuePair "${machineName}-${serviceName}" (machineServices.${serviceName} or { })
+            serviceName: nameValuePair "${machineName}-${serviceName}" (machineServices.${serviceName} or { })
           ) serviceNames
         ) collectIntegrations
       )
@@ -629,7 +630,8 @@ let
               serviceExists = hasAttr serviceName machineServices;
               service = if serviceExists then machineServices.${serviceName} else { };
               integrationExists =
-                serviceExists && any (integrationType: (service.${integrationType} or null) != null) integrationTypes;
+                serviceExists
+                && any (integrationType: (service.${integrationType} or null) != null) integrationTypes;
             in
             optional (!serviceExists) {
               assertion = false;
@@ -679,26 +681,31 @@ let
     }
   ) (filterAttrs (_: featureCfg: featureCfg ? serviceDomain) enabledFeatureAttrs);
 
-  featureMenuEntries = mapAttrs' (
-    featureName: featureCfg:
-    nameValuePair featureName {
-      service = featureName;
-      host = config.networking.hostName;
-      registerScope = featureCfg.publish.menu or [ ];
-      enabled = true;
-      displayName = featureCfg.appInfos.displayName or featureName;
-      category = featureCfg.appInfos.category or "Services";
-      icon = featureCfg.homepage.icon or featureCfg.appInfos.icon or featureName;
-      href = featureCfg.homepage.href or featureCfg.appInfos.serviceURL or "";
-      description = featureCfg.homepage.description or featureCfg.appInfos.description or "";
-      siteMonitor = featureCfg.appInfos.serviceURL or featureCfg.homepage.siteMonitor or null;
-    }
-  ) (filterAttrs (
-    _: featureCfg:
-    featureCfg ? serviceDomain
-    && (featureCfg.publish.menu or [ ]) != [ ]
-    && (featureCfg.homepage or null) != null
-  ) enabledFeatureAttrs);
+  featureMenuEntries =
+    mapAttrs'
+      (
+        featureName: featureCfg:
+        nameValuePair featureName {
+          service = featureName;
+          host = config.networking.hostName;
+          registerScope = featureCfg.publish.menu or [ ];
+          enabled = true;
+          displayName = featureCfg.appInfos.displayName or featureName;
+          category = featureCfg.appInfos.category or "Services";
+          icon = featureCfg.homepage.icon or featureCfg.appInfos.icon or featureName;
+          href = featureCfg.homepage.href or featureCfg.appInfos.serviceURL or "";
+          description = featureCfg.homepage.description or featureCfg.appInfos.description or "";
+          siteMonitor = featureCfg.appInfos.serviceURL or featureCfg.homepage.siteMonitor or null;
+        }
+      )
+      (
+        filterAttrs (
+          _: featureCfg:
+          featureCfg ? serviceDomain
+          && (featureCfg.publish.menu or [ ]) != [ ]
+          && (featureCfg.homepage or null) != null
+        ) enabledFeatureAttrs
+      );
 
   hostVlanDomainEntries = listToAttrs (
     flatten (
@@ -930,7 +937,8 @@ in
         defaultAddress = if hostDefaultAddress == null then null else hostDefaultAddress.address;
         defaultInterface = if hostDefaultAddress == null then null else hostDefaultAddress.interface;
         managementAddress = if hostManagementAddress == null then null else hostManagementAddress.address;
-        managementInterface = if hostManagementAddress == null then null else hostManagementAddress.interface;
+        managementInterface =
+          if hostManagementAddress == null then null else hostManagementAddress.interface;
         publicAddress = if hostPublicAddress == null then null else hostPublicAddress.address;
         publicInterface = if hostPublicAddress == null then null else hostPublicAddress.interface;
       };

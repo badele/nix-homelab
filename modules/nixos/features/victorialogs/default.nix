@@ -1,12 +1,13 @@
-{ config
-, lib
-, pkgs
-, mkFeatureOptions
-, mkFirewallInterfaces
-, mkGrafanaDashboardProvider
-, mkServiceAliases
-, resolveListenInterfaceAddresses
-, ...
+{
+  config,
+  lib,
+  pkgs,
+  mkFeatureOptions,
+  mkFirewallInterfaces,
+  mkGrafanaDashboardProvider,
+  mkServiceAliases,
+  resolveListenInterfaceAddresses,
+  ...
 }:
 with lib;
 with types;

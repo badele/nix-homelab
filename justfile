@@ -13,9 +13,9 @@ SSHPASS := "nixosusb"
 ###############################################################################
 # Installer
 ###############################################################################
-# Create an 
+# Create an
 [group('clan')]
-@create-bootable-usb-installer USBDISK KEYMAP="us" LANGUAGE="en_US.UTF8": 
+@create-bootable-usb-installer USBDISK KEYMAP="us" LANGUAGE="en_US.UTF8":
     ssh-add -L > /tmp/clan-yubikey.pub
     clan flash write --flake git+https://git.clan.lol/clan/clan-core \
     --ssh-pubkey /tmp/clan-yubikey.pub \
@@ -813,26 +813,30 @@ hcloud-create-machine MACHINE SERVER_TYPE="cpx12" LOCATION="nbg1" IMAGE="debian-
 # Pre-commit
 ###############################################################################
 
-# Setup pre-commit
+# Install the git pre-commit hook
 [group('precommit')]
-precommit-install:
-    #!/usr/bin/env bash
-    test ! -f .git/hooks/pre-commit && pre-commit install || true
+@precommit-install:
+    pre-commit install
 
-# Update pre-commit
+# Update the pinned versions of the pre-commit hooks
 [group('precommit')]
 @precommit-update:
     pre-commit autoupdate
 
-# precommit check
+# Run every pre-commit hook on the whole repo (default shell, docupdate included)
 [group('precommit')]
 @precommit-check:
     pre-commit run --all-files
 
-# Lint the project
+# Reproduce the CI locally: hooks of the CI in its light shell (devShells.ci)
 [group('precommit')]
-@lint:
-    pre-commit run --all-files
+@precommit-ci:
+    nix develop .#ci --command just ci
+
+# Hooks of the CI in the current shell, run by GitHub (docupdate evaluates every machine, main is allowed)
+[group('precommit')]
+@ci:
+    SKIP=docupdate,no-commit-to-branch pre-commit run --all-files --show-diff-on-failure
 
 ###############################################################################
 # Documentation

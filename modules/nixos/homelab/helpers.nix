@@ -215,13 +215,13 @@ let
   # Helper function to create common feature options
   # Usage in feature modules: mkFeatureOptions { extraOptions = { ... }; }
   mkFeatureOptions =
-    { extraOptions ? { }
-    ,
+    {
+      extraOptions ? { },
     }:
     {
       enable = mkEnableOption "Enable this feature";
       manualConfiguration = mkEnableOption ''
-        This feature requires manual configuration, 
+        This feature requires manual configuration,
          ex: init account, add new OIDC application (authentik)
       '';
 
@@ -386,14 +386,17 @@ let
       homeDir = "/var/lib/pod-containers/${username}";
       runtimeDir = "/run/${username}";
 
-      runner = if podTraceSyscalls
-        then "${pkgs.strace}/bin/strace -f -c -o /tmp/${name}-strace.log ${pkgs.podman}/bin/podman"
-        else "${pkgs.podman}/bin/podman";
+      runner =
+        if podTraceSyscalls then
+          "${pkgs.strace}/bin/strace -f -c -o /tmp/${name}-strace.log ${pkgs.podman}/bin/podman"
+        else
+          "${pkgs.podman}/bin/podman";
 
       # Drop all hardening when tracing so the syscall log reflects only what
       # podman/crun/the container actually need.
       # Also required for podTraceSyscalls: strace needs ptrace() blocked by @debug.
-      effectiveServiceConfig = if (podTraceSyscalls || systemdTraceSyscalls) then {} else extraServiceConfig;
+      effectiveServiceConfig =
+        if (podTraceSyscalls || systemdTraceSyscalls) then { } else extraServiceConfig;
 
       straceAttachScript = pkgs.writeShellScript "strace-attach-${name}" ''
         ${pkgs.strace}/bin/strace -f -c -o /tmp/${name}-strace.log -p $MAINPID &
@@ -422,8 +425,18 @@ let
         home = homeDir;
         createHome = false;
         shell = "${pkgs.bash}/bin/bash";
-        subUidRanges = [ { startUid = subUidStart; count = 65536; } ];
-        subGidRanges = [ { startGid = subUidStart; count = 65536; } ];
+        subUidRanges = [
+          {
+            startUid = subUidStart;
+            count = 65536;
+          }
+        ];
+        subGidRanges = [
+          {
+            startGid = subUidStart;
+            count = 65536;
+          }
+        ];
       };
       users.groups.${username} = { };
 
@@ -445,13 +458,16 @@ let
           User = username;
           Group = username;
           LoadCredential = map (c: "${c.id}:${c.path}") credentials;
-          ExecStartPre = map (p: "+${pkgs.coreutils}/bin/chown -R ${username}:${username} ${p}") preStartChown;
+          ExecStartPre = map (
+            p: "+${pkgs.coreutils}/bin/chown -R ${username}:${username} ${p}"
+          ) preStartChown;
           ExecStart = "${startScript}";
           ExecStop = "${pkgs.podman}/bin/podman stop ${name}";
           ExecStopPost = "${pkgs.podman}/bin/podman rm -f ${name}";
           Restart = "always";
           RestartSec = "5s";
-        } // effectiveServiceConfig
+        }
+        // effectiveServiceConfig
         // lib.optionalAttrs systemdTraceSyscalls {
           # Run as root (+) so strace can attach to podman without setuid issues.
           ExecStartPost = "+${straceAttachScript}";
@@ -465,9 +481,12 @@ let
     "@service-${appName}-stop" = "systemctl stop pod-${appName}";
     "@service-${appName}-restart" = "systemctl restart pod-${appName}";
     "@service-${appName}-status" = "systemctl status pod-${appName}";
-    "@service-${appName}-shell" = "sudo -H -u pod-${appName} bash -c 'export XDG_RUNTIME_DIR=/run/pod-${appName}; cd /var/lib/pod-containers/pod-${appName}; exec bash'";
-    "@service-${appName}-pod-shell" = "sudo -H -u pod-${appName} bash -c 'cd /var/lib/pod-containers/pod-${appName} && XDG_RUNTIME_DIR=/run/pod-${appName} podman --cgroup-manager=cgroupfs exec -it ${appName} bash'";
-    "@service-${appName}-ps" = "sudo -H -u pod-${appName} bash -c 'cd /var/lib/pod-containers/pod-${appName} && XDG_RUNTIME_DIR=/run/pod-${appName} podman --cgroup-manager=cgroupfs ps'";
+    "@service-${appName}-shell" =
+      "sudo -H -u pod-${appName} bash -c 'export XDG_RUNTIME_DIR=/run/pod-${appName}; cd /var/lib/pod-containers/pod-${appName}; exec bash'";
+    "@service-${appName}-pod-shell" =
+      "sudo -H -u pod-${appName} bash -c 'cd /var/lib/pod-containers/pod-${appName} && XDG_RUNTIME_DIR=/run/pod-${appName} podman --cgroup-manager=cgroupfs exec -it ${appName} bash'";
+    "@service-${appName}-ps" =
+      "sudo -H -u pod-${appName} bash -c 'cd /var/lib/pod-containers/pod-${appName} && XDG_RUNTIME_DIR=/run/pod-${appName} podman --cgroup-manager=cgroupfs ps'";
   };
 
 in

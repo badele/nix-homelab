@@ -1,12 +1,15 @@
+# Files written by tools (clan, OpenTofu, ANSI art): left as they are
+exclude: ^(sops/|vars/|inventory\.json$|.*\.tfstate$|docs/imgs/.*\.neo$)
 repos:
   - repo: 'https://github.com/pre-commit/pre-commit-hooks'
-    rev: v4.5.0
+    rev: v5.0.0
     hooks:
       - id: check-added-large-files
       - id: check-executables-have-shebangs
       - id: check-json
       - id: check-merge-conflict
       - id: check-yaml
+        args: [--allow-multiple-documents]
       - id: detect-aws-credentials
         args: [--allow-missing-credentials]
       - id: detect-private-key
@@ -16,21 +19,21 @@ repos:
       - id: trailing-whitespace
   - repo: local
     hooks:
-      - id: nixpkgs-fmt
-        name: nixpkgs-fmt
-        description: Format nix code with nixpkgs-fmt.
+      - id: nixfmt
+        name: nixfmt
+        description: Format nix code with nixfmt (RFC 166 style).
         language: system
-        entry: nixpkgs-fmt
+        entry: nixfmt
         files: \.nix$
         stages:
-          - commit
+          - pre-commit
       - id: docupdate
         name: docupdate
         description: Update documentation.
         language: system
         entry: just doc-update
         stages:
-          - commit
+          - pre-commit
         files: ^README\.md$
       - id: check-secrets
         name: check-test-age-public-key
@@ -38,7 +41,7 @@ repos:
         language: python
         entry: ./.pre-commit-scripts/check-public-test-age-key.py
         stages:
-          - commit
+          - pre-commit
         files: secrets\.yml$
       - id: k8s-check
         name: k8s-check
@@ -47,7 +50,7 @@ repos:
         entry: just k8s-check
         pass_filenames: false
         stages:
-          - commit
+          - pre-commit
         files: ^kubernetes/
       - id: deno-fmt
         name: deno-fmt
@@ -55,7 +58,7 @@ repos:
         language: system
         entry: deno fmt
         stages:
-          - commit
+          - pre-commit
         files: \.ts$
       - id: deno-lint
         name: deno-lint
@@ -63,5 +66,5 @@ repos:
         language: system
         entry: deno lint
         stages:
-          - commit
+          - pre-commit
         files: \.ts$

@@ -67,10 +67,7 @@ let
         else
           serviceOverrides.default or null;
     in
-    if targets == null then
-      staticConfig
-    else
-      staticConfig // { inherit targets; };
+    if targets == null then staticConfig else staticConfig // { inherit targets; };
 
   rewriteScrapeConfigTargets =
     serviceName: scrapeConfig:
@@ -186,13 +183,10 @@ in
 
     # Only apply when enabled
     (lib.mkIf cfg.enable {
-      assertions =
-        mkSharedIntegrationAssertions appName
-          [
-            "victoriametrics"
-            "vmalert"
-          ]
-          cfg.collectIntegrations;
+      assertions = mkSharedIntegrationAssertions appName [
+        "victoriametrics"
+        "vmalert"
+      ] cfg.collectIntegrations;
 
       homelab.features.${appName} = {
         homepage = {

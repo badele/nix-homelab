@@ -111,7 +111,7 @@ in
         preStart = mkAfter ''
           chown ${toString hostUid}:${toString hostGid} ${
             config.clan.core.vars.generators.${appName}.files."jwt-secret".path
-          } 
+          }
           chown ${toString hostUid}:${toString hostGid} ${
             config.clan.core.vars.generators.${appName}.files."password".path
           }

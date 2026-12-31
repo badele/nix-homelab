@@ -94,9 +94,7 @@ let
         garage bucket set-quotas \
           --max-size ${escapeShellArg (if bcfg.quota.maxSize == null then "none" else bcfg.quota.maxSize)} \
           --max-objects ${
-            escapeShellArg (
-              if bcfg.quota.maxObjects == null then "none" else toString bcfg.quota.maxObjects
-            )
+            escapeShellArg (if bcfg.quota.maxObjects == null then "none" else toString bcfg.quota.maxObjects)
           } \
           ${escapeShellArg bucket}
       '') cfg.buckets

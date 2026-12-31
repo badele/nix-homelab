@@ -13,9 +13,7 @@
 
 let
   # Only the VLANs where the host has an address (homelab.host.addresses)
-  vlans = lib.filterAttrs (
-    name: _: config.homelab.host.addresses ? ${name}
-  ) config.homelab.vlans;
+  vlans = lib.filterAttrs (name: _: config.homelab.host.addresses ? ${name}) config.homelab.vlans;
 
   # Tagged VLANs (lan is the untagged traffic of the trunk)
   taggedVlans = lib.filterAttrs (name: _: name != "lan") vlans;

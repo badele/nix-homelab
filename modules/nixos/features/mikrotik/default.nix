@@ -75,9 +75,9 @@ let
   prometheusInternalURL = "http://127.0.0.1:${toString listenMetricsPort}";
   prometheusMonitoringURL = prometheusInternalURL;
   prometheusExposedURL = "https://${prometheusCfg.serviceDomain}";
-  prometheusPublishedTargets = map (
-    address: "${address}:${toString listenMetricsPort}"
-  ) (resolveIntegrationListenAddresses appName publishMetricsCfg.listenInterfaces);
+  prometheusPublishedTargets = map (address: "${address}:${toString listenMetricsPort}") (
+    resolveIntegrationListenAddresses appName publishMetricsCfg.listenInterfaces
+  );
   prometheusDnsTargetAddress =
     if prometheusCfg.dnsTargetAddress != null then
       prometheusCfg.dnsTargetAddress
@@ -498,7 +498,8 @@ in
         }
         {
           assertion =
-            (!prometheusCfg.openFirewall && prometheusCfg.allow == { }) || prometheusCfg.listenInterfaces != [ ];
+            (!prometheusCfg.openFirewall && prometheusCfg.allow == { })
+            || prometheusCfg.listenInterfaces != [ ];
           message = "homelab.features.mikrotik.prometheus.listenInterfaces must be set when prometheus.openFirewall or prometheus.allow is enabled.";
         }
       ]
@@ -636,69 +637,75 @@ in
         targetAddress = prometheusDnsTargetAddress;
       };
 
-      homelab.integrations.services.${appName} = mkIf (
-        publishCfg.homepage
-        || publishCfg.gatus
-        || publishCfg.grafana
-        || publishCfg.vmalert
-        || publishMetricsCfg.enable
-      ) {
-        displayName = appDisplayName;
-        category = appCategory;
-        icon = appIcon;
-        description = appDescription;
+      homelab.integrations.services.${appName} =
+        mkIf
+          (
+            publishCfg.homepage
+            || publishCfg.gatus
+            || publishCfg.grafana
+            || publishCfg.vmalert
+            || publishMetricsCfg.enable
+          )
+          {
+            displayName = appDisplayName;
+            category = appCategory;
+            icon = appIcon;
+            description = appDescription;
 
-        homepage = mkIf publishCfg.homepage {
-          icon = "sh-${appIcon}";
-          href = prometheusExposedURL;
-          description = "${appDescription} metrics [${prometheusCfg.serviceDomain}]";
-          siteMonitor = prometheusMonitoringURL;
-        };
+            homepage = mkIf publishCfg.homepage {
+              icon = "sh-${appIcon}";
+              href = prometheusExposedURL;
+              description = "${appDescription} metrics [${prometheusCfg.serviceDomain}]";
+              siteMonitor = prometheusMonitoringURL;
+            };
 
-        gatus = mkIf publishCfg.gatus {
-          name = "${appDisplayName} Exporter";
-          url = prometheusMonitoringURL;
-          group = appCategory;
-          type = "HTTP";
-          interval = "5m";
-          conditions = [
-            "[STATUS] == 200"
-            "[BODY] == pat(*mktxp*)"
-          ];
-          ui.hide-hostname = true;
-        };
+            gatus = mkIf publishCfg.gatus {
+              name = "${appDisplayName} Exporter";
+              url = prometheusMonitoringURL;
+              group = appCategory;
+              type = "HTTP";
+              interval = "5m";
+              conditions = [
+                "[STATUS] == 200"
+                "[BODY] == pat(*mktxp*)"
+              ];
+              ui.hide-hostname = true;
+            };
 
-        victoriametrics = mkIf publishMetricsCfg.enable {
-          metrics_path = "/metrics";
-          static_configs = [
-            {
-              targets = prometheusPublishedTargets;
-              labels = {
-                instance = config.networking.hostName;
-                service = appName;
+            victoriametrics = mkIf publishMetricsCfg.enable {
+              metrics_path = "/metrics";
+              static_configs = [
+                {
+                  targets = prometheusPublishedTargets;
+                  labels = {
+                    instance = config.networking.hostName;
+                    service = appName;
+                  };
+                }
+              ];
+            };
+
+            vmalert = mkIf publishCfg.vmalert {
+              ruleGroups = [
+                mikrotikVmalertRuleGroup
+              ];
+            };
+
+            grafana = mkIf publishCfg.grafana {
+              alerting.rules = {
+                deleteRules = mikrotikGrafanaDeletedAlertRules;
               };
-            }
-          ];
-        };
-
-        vmalert = mkIf publishCfg.vmalert {
-          ruleGroups = [
-            mikrotikVmalertRuleGroup
-          ];
-        };
-
-        grafana = mkIf publishCfg.grafana {
-          alerting.rules = {
-            deleteRules = mikrotikGrafanaDeletedAlertRules;
+              dashboards = [
+                (
+                  (mkGrafanaDashboardProvider appName ./grafana/dashboards)
+                  // {
+                    folder = "MikroTik";
+                    folderUid = "mikrotik";
+                  }
+                )
+              ];
+            };
           };
-          dashboards = [
-            ((mkGrafanaDashboardProvider appName ./grafana/dashboards) // {
-              folder = "MikroTik";
-              folderUid = "mikrotik";
-            })
-          ];
-        };
-      };
 
       networking.firewall = mkFirewall prometheusCfg [ 443 ];
 
