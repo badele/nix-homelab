@@ -828,15 +828,29 @@ hcloud-create-machine MACHINE SERVER_TYPE="cpx12" LOCATION="nbg1" IMAGE="debian-
 @precommit-check:
     pre-commit run --all-files
 
-# Reproduce the CI locally: hooks of the CI in its light shell (devShells.ci)
+# Reproduce the CI locally in its light shell (devShells.ci): one group or all
 [group('precommit')]
-@precommit-ci:
-    nix develop .#ci --command just ci
+@precommit-ci GROUP="":
+    nix develop .#ci --command just ci {{GROUP}}
 
-# Hooks of the CI in the current shell, run by GitHub (docupdate evaluates every machine, main is allowed)
+# Hooks of the CI in the current shell, run by GitHub: one group (lint, security, format, kubernetes) or all
 [group('precommit')]
-@ci:
-    SKIP=docupdate,no-commit-to-branch pre-commit run --all-files --show-diff-on-failure
+ci GROUP="":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    # Every hook needs an alias (its CI group), or the CI would never run it
+    python3 - <<'PY'
+    import sys, yaml
+    hooks = [h for r in yaml.safe_load(open(".pre-commit-config.yaml"))["repos"] for h in r["hooks"]]
+    missing = [h["id"] for h in hooks if not h.get("alias")]
+    if missing:
+        sys.exit("hooks without alias (CI group) in .pre-commit-config.yaml: " + ", ".join(missing))
+    PY
+    case "{{GROUP}}" in
+      "") SKIP=docupdate,no-commit-to-branch pre-commit run --all-files --show-diff-on-failure ;;
+      lint|security|format|kubernetes) pre-commit run "{{GROUP}}" --all-files --show-diff-on-failure ;;
+      *) echo "unknown group {{GROUP}} (lint, security, format, kubernetes)" >&2; exit 1 ;;
+    esac
 
 ###############################################################################
 # Documentation

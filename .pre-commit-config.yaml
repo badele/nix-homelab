@@ -1,3 +1,5 @@
+# Every hook has an alias = its CI group (lint, security, format, kubernetes; local = not run by the CI),
+# checked by `just ci`. Run a group: `just ci <group>`.
 # Files written by tools (clan, OpenTofu, ANSI art): left as they are
 exclude: ^(sops/|vars/|inventory\.json$|.*\.tfstate$|docs/imgs/.*\.neo$)
 repos:
@@ -5,21 +7,32 @@ repos:
     rev: v5.0.0
     hooks:
       - id: check-added-large-files
+        alias: lint
       - id: check-executables-have-shebangs
+        alias: lint
       - id: check-json
+        alias: lint
       - id: check-merge-conflict
+        alias: lint
       - id: check-yaml
+        alias: lint
         args: [--allow-multiple-documents]
       - id: detect-aws-credentials
+        alias: security
         args: [--allow-missing-credentials]
       - id: detect-private-key
+        alias: security
       - id: end-of-file-fixer
+        alias: lint
       - id: no-commit-to-branch
+        alias: local
         args: ['--branch', 'main']
       - id: trailing-whitespace
+        alias: lint
   - repo: local
     hooks:
       - id: nixfmt
+        alias: format
         name: nixfmt
         description: Format nix code with nixfmt (RFC 166 style).
         language: system
@@ -28,6 +41,7 @@ repos:
         stages:
           - pre-commit
       - id: docupdate
+        alias: local
         name: docupdate
         description: Update documentation.
         language: system
@@ -36,6 +50,7 @@ repos:
           - pre-commit
         files: ^README\.md$
       - id: check-secrets
+        alias: security
         name: check-test-age-public-key
         description: Check test age public key
         language: python
@@ -43,7 +58,20 @@ repos:
         stages:
           - pre-commit
         files: secrets\.yml$
+      - id: pq-recipients
+        alias: security
+        name: post-quantum age recipients
+        description: Warn on classic (X25519) age recipients listed in pq-exceptions.yaml, fail on any other.
+        language: system
+        entry: python3 .pre-commit-scripts/check-pq-recipients.py
+        pass_filenames: false
+        # The script reads git ls-files itself: the global exclude hides sops/ and vars/
+        always_run: true
+        verbose: true
+        stages:
+          - pre-commit
       - id: k8s-check
+        alias: kubernetes
         name: k8s-check
         description: Check the Kubernetes instances against the options of their feature.
         language: system
@@ -53,6 +81,7 @@ repos:
           - pre-commit
         files: ^kubernetes/
       - id: deno-fmt
+        alias: format
         name: deno-fmt
         description: Format deno code with deno fmt.
         language: system
@@ -61,6 +90,7 @@ repos:
           - pre-commit
         files: \.ts$
       - id: deno-lint
+        alias: format
         name: deno-lint
         description: Lint deno code with deno lint.
         language: system

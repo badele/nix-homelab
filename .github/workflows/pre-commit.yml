@@ -10,6 +10,12 @@ permissions:
 
 jobs:
   pre-commit:
+    # One check per group of hooks (alias in .pre-commit-config.yaml)
+    name: ${{ matrix.group }}
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [lint, security, format, kubernetes]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -29,5 +35,5 @@ jobs:
           path: ~/.cache/pre-commit
           key: pre-commit-${{ runner.os }}-${{ hashFiles('.pre-commit-config.yaml') }}
 
-      # Same command as `just precommit-ci`
-      - run: nix develop .#ci --command just ci
+      # Same command as `just precommit-ci <group>`
+      - run: nix develop .#ci --command just ci ${{ matrix.group }}

@@ -248,12 +248,12 @@ works with the manifests and the off-site backups.
 
 - **Renovate + CI** from phase 1 on: charts and images in `kubernetes/`, `appImage` pinned on the remote servers,
   monthly `flake.lock`, build of the machines and `clan vars check`.
-  - pre-commit CI 🔧 (`.github/workflows/pre-commit.yml`): light `devShells.ci` (git, just, pre-commit, nixfmt,
-    Python + pyyaml; binary cache only), `just precommit-ci` runs the same command as GitHub
-    (`nix develop .#ci -c just ci`, with `SKIP=docupdate,no-commit-to-branch`: docupdate evaluates every
-    machine and stays local), store cached by `nix-community/cache-nix-action`. Hook `nixfmt` (the style of the repo)
-    replaces `nixpkgs-fmt`; files written by tools (`sops/`, `vars/`, `inventory.json`, `*.tfstate`) excluded. ✅
-    once the first run is green; measure its duration.
+  - pre-commit CI ✅ (`.github/workflows/pre-commit.yml`, first run green in 41 s): light `devShells.ci` (git, just,
+    pre-commit, nixfmt, Python + pyyaml; binary cache only), store cached by `nix-community/cache-nix-action`. One
+    check per group of hooks (`alias` of each hook in `.pre-commit-config.yaml`: lint, security, format, kubernetes;
+    `local` = docupdate and no-commit-to-branch, never in CI); `just ci [group]` refuses a hook without alias.
+    `just precommit-ci [group]` runs the same command as GitHub (`nix develop .#ci -c just ci <group>`). Hook `nixfmt`
+    (the style of the repo); files written by tools (`sops/`, `vars/`, `inventory.json`, `*.tfstate`) excluded.
 - Disk encryption of the servers (network-bound: Clevis in the initrd + Tang): Tang on the rb4011 router, VLAN infra
   `192.168.244.253:7654` (`infra/network/rb4011/`) 🔧; pilot LUKS + Clevis on k3s-priv-01 (reinstall = phase 1
   rebuild test) ⬜; s3-01: `rpool/crypt` (root, `/var/lib`, `/home`) unlocked in the initrd by Clevis + Tang,
@@ -283,8 +283,13 @@ works with the manifests and the off-site backups.
   - OpenTofu rule on `badele-pq`, file re-encrypted ✅; new state passphrase (`just tofu-rotate-passphrase proxmox`,
     the old one is in the git history) ⬜;
   - later ⬜: new `root_password` and
-    `tofu_api_token` for pve-01; then remove `badele` from `keys.txt` and `.sops.yaml` (kept in pass to read the
-    old commits).
+    `tofu_api_token` for pve-01; then remove `badele` from `keys.txt` (kept in pass to read the old commits). Its
+    anchor is gone from `.sops.yaml` ✅;
+  - pre-commit hook `pq-recipients` (group security) ✅: every age recipient must be post-quantum; the classic
+    machine keys still in use (houston, constellation, gagarin, airlock, badxps, cab1e) are listed with their reason
+    in `.pre-commit-scripts/pq-exceptions.yaml` and give a warning (annotation in the PR), any other classic key
+    fails, and so does an entry with no classic key left. It sees recipients only: a PQ key whose private part is in
+    the git history encrypted for `badele` (k3s-priv-01) is not caught.
 - Additions to s3-01: disk monitoring (`smartd`), ZFS snapshots of `crypt/var-lib`, Garage metrics in VictoriaMetrics.
 - Remove `nixpkgs-master` and `nixpkgs-victoriametrics` from the flake, then the `features/*` modules that became
   useless, along phase 3.
