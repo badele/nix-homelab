@@ -1,0 +1,146 @@
+# DVinyl: catalog of physical collections (vinyls, CDs, books, games...), one
+# SQLite file, no external database. Accounts are local (first visitor of the
+# setup page becomes admin, guarded by SETUP_TOKEN).
+# The image runs as root by default; here as uid 1000 (user node of the image)
+# with a read-only root: what DVinyl writes lives on the PVC of components/volsync:
+#   data/     -> /app/data            (dvinyl.sqlite)
+#   uploads/  -> /app/public/uploads  (item images, avatars)
+#   plugins/  -> /app/plugins         (built-in plugins + custom item types)
+# Options of an instance: ./options.yaml.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: dvinyl
+  annotations:
+    # docs/features/flux.md: shown in docs/all-features.md (just doc-update)
+    homelab/description: Catalog of physical collections (vinyls, CDs, books, games)
+    homelab/category: Essentials
+    homelab/display-name: DVinyl
+    homelab/icon: sh-dvinyl # selfh.st (absent from dashboard-icons)
+    homelab/url: https://github.com/Kyonew/Dvinyl
+spec:
+  interval: 1h
+  chartRef:
+    kind: OCIRepository
+    name: app-template
+    namespace: flux-system
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    remediation:
+      retries: 3
+  values:
+    controllers:
+      dvinyl:
+        strategy: Recreate # ReadWriteOnce volume
+        initContainers:
+          # Folders of the PVC owned by uid 1000, and /app/plugins of the image
+          # copied over the persistent one at each start: built-in plugins follow
+          # the image, custom item types (created in the app) stay.
+          init-dirs:
+            image: &image
+              repository: ghcr.io/kyonew/dvinyl
+              tag: 4.0.1
+            command:
+              - sh
+              - -c
+              - mkdir -p /pvc/data /pvc/uploads /pvc/plugins && cp -R /app/plugins/. /pvc/plugins/
+            securityContext: &securityContext
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop: ["ALL"]
+        containers:
+          app:
+            image: *image
+            env:
+              VINYL_PORT: "3099"
+              # HTTPS through Traefik: secure cookies, trusts the first proxy
+              PROD: "true"
+              PUBLIC_URL: https://${APP_HOST}
+              HOME: /tmp # tsx cache and npm, no home for uid 1000 here
+            envFrom:
+              - secretRef:
+                  # secret.sops.yaml of the instance: PASSJWT, SESSION_SECRET,
+                  # SETUP_TOKEN, optional metadata API keys (DISCOGS_TOKEN...)
+                  name: dvinyl-secret
+            probes:
+              # / answers 302 (to /login or /setup): a success for the kubelet
+              liveness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /
+                    port: 3099
+                  periodSeconds: 30
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /
+                    port: 3099
+                  periodSeconds: 10
+              startup:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /
+                    port: 3099
+                  periodSeconds: 5
+                  failureThreshold: 60
+            resources:
+              requests:
+                cpu: 50m
+                memory: 192Mi
+              limits:
+                memory: 768Mi
+            securityContext: *securityContext
+    defaultPodOptions:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+    persistence:
+      data:
+        existingClaim: ${APP} # PVC of components/volsync
+        advancedMounts:
+          dvinyl:
+            init-dirs:
+              - path: /pvc
+            app:
+              - path: /app/data
+                subPath: data
+              - path: /app/public/uploads
+                subPath: uploads
+              - path: /app/plugins
+                subPath: plugins
+      tmp:
+        type: emptyDir
+        globalMounts:
+          - path: /tmp
+    service:
+      app:
+        controller: dvinyl
+        ports:
+          http:
+            port: 3099
+    ingress:
+      app:
+        className: traefik
+        annotations:
+          traefik.ingress.kubernetes.io/router.middlewares: ${APP}-security-headers@kubernetescrd
+        hosts:
+          - host: ${APP_HOST}
+            paths:
+              - path: /
+                service:
+                  identifier: app
+                  port: http

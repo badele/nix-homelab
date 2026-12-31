@@ -314,6 +314,17 @@ just doc-update
     </tr>
     <tr>
       <td align="center">
+        <img src="https://cdn.jsdelivr.net/gh/selfhst/icons/webp/dvinyl.webp" width="48" height="48" alt="DVinyl"/>
+      </td>
+      <td>
+        <a href="/docs/features/dvinyl.md">DVinyl 📚</a>
+      </td>
+      <td>k8s</td>
+      <td>4.0.1</td>
+      <td>Catalog of physical collections (vinyls, CDs, books, games)</td>
+    </tr>
+    <tr>
+      <td align="center">
         <img src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/grist.png" width="48" height="48" alt="grist"/>
       </td>
       <td>

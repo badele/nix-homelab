@@ -46,6 +46,7 @@ repos:
         description: Update documentation.
         language: system
         entry: just doc-update
+        pass_filenames: false # just would read the file names as recipes
         stages:
           - pre-commit
         files: ^README\.md$
