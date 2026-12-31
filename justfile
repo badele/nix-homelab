@@ -811,7 +811,32 @@ k3s-app-reset APP CONTEXT="k3s-priv-01" CLUSTER="private":
       done
       for s in $snaps; do kc -n "$zfsns" get zfssnapshot "$s" -o name 2>/dev/null || true; done
     }
-    gone() { for _ in $(seq 1 60); do [ -z "$(left)" ] && return 0; sleep 5; done; return 1; }
+    # The driver can answer DeleteVolume while a snapshot of the volume is still
+    # being destroyed: the PV goes, its ZFSVolume stays, never marked for
+    # deletion. Such an orphan is deleted once no ZFS snapshot is left.
+    reap() {
+      for s in $snaps; do kc -n "$zfsns" get zfssnapshot "$s" >/dev/null 2>&1 && return 0; done
+      for pv in $pvs; do
+        kc get pv "$pv" >/dev/null 2>&1 && continue
+        # name alone = the ZFSVolume exists and has no deletionTimestamp
+        [ "$(kc -n "$zfsns" get zfsvolume "$pv" -o jsonpath='{.metadata.name}{.metadata.deletionTimestamp}' 2>/dev/null || true)" = "$pv" ] || continue
+        echo "  $pv: PV gone but its ZFSVolume is left, deleting it"
+        kc -n "$zfsns" delete zfsvolume "$pv" --wait=false >/dev/null
+      done
+    }
+    gone() {  # up to 5 min, progress every 30 s
+      local rest
+      for i in $(seq 1 60); do
+        rest="$(left | sed 's|.*/||' | sort -u)"
+        [ -z "$rest" ] && return 0
+        reap
+        if (( i % 6 == 0 )); then
+          echo "  $((i * 5))s, $(wc -l <<<"$rest") left: $(echo $rest)"
+        fi
+        sleep 5
+      done
+      return 1
+    }
     echo "waiting for the datasets to be destroyed…"
     if ! gone; then
       # Left over: clones before their snapshot, snapshots before their source
