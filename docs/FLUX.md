@@ -470,12 +470,40 @@ kubectl -n flux-system get secret sops-canary -o jsonpath='{.data.canary}' | bas
 | --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Update an application                                           | change the image tag (or chart version) in Git, merge; normally a Renovate PR                                                                                         |
 | Roll back                                                       | `git revert <commit>`, merge: Flux goes back to the previous version                                                                                                  |
-| Remove an application                                           | remove it from `apps/<cluster>/kustomization.yaml` (and its folder if no cluster uses it), merge: Flux deletes its objects (`prune`), **including its PVCs and data** |
+| Remove an application                                           | remove it from `apps/<cluster>/kustomization.yaml` (and its folder if no cluster uses it), merge: Flux deletes its objects (`prune`) and PVCs; the volumes (`Retain`) and backups stay until `just k3s-app-reset <app>-<NN>` |
 | Stop Flux from touching an application (manual troubleshooting) | `flux suspend helmrelease <app> -n <app>`, then `flux resume helmrelease <app> -n <app>`                                                                              |
 | Stop a whole layer                                              | `flux suspend kustomization apps` / `flux resume kustomization apps`                                                                                                  |
 
 A suspension is not in Git: always resume afterwards (`flux get all -A` shows
 `SUSPENDED True`).
+
+## Testing an app from a branch
+
+Flux follows `main`. To try an app before merging, make the cluster follow its
+branch for a while, pushed to GitHub but not merged:
+
+```bash
+git push -u origin feat/<app>
+just flux-branch feat/<app>       # the cluster follows the branch (just flux-branch: show it)
+just flux-status                  # <app>-01 Ready, then test it
+just k3s-app-reset <app>-01       # optional: start it again empty
+just flux-branch main             # back on main
+```
+
+- The whole cluster follows the branch, not only the app: start the branch
+  from an up-to-date `main`.
+- `flux-branch` patches the `GitRepository` `flux-system`; the k3s module
+  declares `main` (`flux.branch`), so a restart of k3s brings the cluster back
+  to `main` by itself.
+- Back on `main`, Flux removes the instances absent from it (`prune`), but
+  their volumes (`Retain`) and their **backups** stay: the first backup is made
+  as soon as the instance exists, and once merged the instance would start from
+  the data of the test. `just k3s-app-reset <app>-01` deletes the namespace,
+  the volumes (ZFS datasets and snapshots) and forgets the restic snapshots;
+  if Flux still declares the instance, it is recreated empty. It asks for the
+  instance name only when the instance is on `main` (real data).
+- DNS: the name is published once the machine part (`apps.<name>` of the k3s
+  node) is deployed; until then, an entry in `/etc/hosts` towards the node.
 
 ## Updates (Renovate)
 

@@ -161,6 +161,7 @@ current kubeconfig (`k3s-priv-01` by default, last argument):
 | `just k3s-backup-list <app> [private\|public]` | `restic snapshots` of the repository, from the admin workstation. Credentials read from Git (`volsync-restic.sops.yaml` of the cluster), kept in memory: works when the app or the whole cluster is gone |
 | `just k3s-backup-copy <src> <dst> [private\|public]` | copy the backups of an instance to another one in the same bucket (rename an instance: `restic copy`, same password, deduplicated). Refuses an existing destination |
 | `just k3s-backup-restore <app> [latest\|<date>]` | restore into the existing PVC: asks to type the app name, suspends Flux and the scheduled backup, stops the workloads mounting the PVC, restores (`restoreAsOf` for a date, files absent from the backup deleted), then restarts everything. On failure the app stays stopped |
+| `just k3s-app-reset <app> [context] [private\|public]` | delete an instance for good, to start it again empty: namespace, volumes (PVs switched to `Delete`, leftover `ZFSVolume`/`ZFSSnapshot` removed clones first), then `restic forget --prune` of every snapshot (an empty repository restores an empty volume); Flux recreates it if it still declares it. Asks for the app name only if the instance is on `main` ([FLUX.md](./FLUX.md#testing-an-app-from-a-branch)) |
 
 ```bash
 just k3s-backup-create grist-01
