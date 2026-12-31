@@ -32,7 +32,9 @@ let
   # (keylocation=prompt), Clevis + Tang answers at boot.
   passphraseFile = config.clan.core.vars.generators.zfs-crypt.files.passphrase.path;
 
-  diskIds = lib.filter (id: id != "") (lib.splitString " " "wwn-0x5000c500793393e0 wwn-0x5000c500c8683834");
+  diskIds = lib.filter (id: id != "") (
+    lib.splitString " " "wwn-0x5000c500793393e0 wwn-0x5000c500c8683834"
+  );
   nbDisks = builtins.length diskIds;
 
   poolMode =

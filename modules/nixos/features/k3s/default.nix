@@ -82,9 +82,7 @@ let
     if config.networking.nftables.enable then
       {
         extraInputRules = concatStringsSep "\n" (
-          concatMap (
-            src: map (port: "ip saddr ${src} tcp dport ${toString port} accept") ports
-          ) sources
+          concatMap (src: map (port: "ip saddr ${src} tcp dport ${toString port} accept") ports) sources
         );
       }
     else
@@ -104,21 +102,25 @@ let
     # Pods → host: API (kubernetes service 10.43.0.1:443 → node:6443) and
     # kubelet (metrics-server). The actual filter is the nftables input chain
     # (kube-router accepts pod traffic before nixos-fw); kept for consistency.
-    (allowFrom [ cfg.clusterCidr ] [
-      6443
-      10250
-    ])
+    (allowFrom
+      [ cfg.clusterCidr ]
+      [
+        6443
+        10250
+      ]
+    )
   ];
 
   # Standalone nftables table: a drop here is final, whatever iptables/k3s
   # accept in their own chains.
   setOrEmpty =
-    elements:
-    if elements == [ ] then "" else "elements = { ${concatStringsSep ", " elements} }";
+    elements: if elements == [ ] then "" else "elements = { ${concatStringsSep ", " elements} }";
 
-  egressElements = proto: map (a: "${a.address} . ${toString a.port}") (
-    filter (a: a.protocol == proto) cfg.podEgress.allowed
-  );
+  egressElements =
+    proto:
+    map (a: "${a.address} . ${toString a.port}") (
+      filter (a: a.protocol == proto) cfg.podEgress.allowed
+    );
 
   nftRuleset = pkgs.writeText "k3s-isolation.nft" ''
     table inet k3s-isolation {
@@ -135,7 +137,9 @@ let
       set ingress_sources {
         type ipv4_addr
         flags interval
-        ${setOrEmpty ([ cfg.clusterCidr ] ++ cfg.ingressAllowedSources)} # pods: an app calling another one by its public name
+        ${
+          setOrEmpty ([ cfg.clusterCidr ] ++ cfg.ingressAllowedSources)
+        } # pods: an app calling another one by its public name
       }
 
       # Pods → the node itself: only the API (kubernetes service 10.43.0.1:443
@@ -376,16 +380,17 @@ in
               };
             };
           });
-          default = map (ns: {
-            address = ns;
-            port = 53;
-            protocol = "udp";
-          }) config.networking.nameservers
-          ++ map (ns: {
-            address = ns;
-            port = 53;
-            protocol = "tcp";
-          }) config.networking.nameservers;
+          default =
+            map (ns: {
+              address = ns;
+              port = 53;
+              protocol = "udp";
+            }) config.networking.nameservers
+            ++ map (ns: {
+              address = ns;
+              port = 53;
+              protocol = "tcp";
+            }) config.networking.nameservers;
           defaultText = literalExpression "DNS (53/udp, 53/tcp) to networking.nameservers";
           example = literalExpression ''
             [ { address = "192.168.244.32"; port = 443; } ] # an app allowed to use Garage

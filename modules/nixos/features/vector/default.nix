@@ -1,11 +1,12 @@
-{ config
-, lib
-, pkgs
-, mkFeatureOptions
-, mkGrafanaDashboardProvider
-, mkServiceAliases
-, resolveListenInterfaceAddresses
-, ...
+{
+  config,
+  lib,
+  pkgs,
+  mkFeatureOptions,
+  mkGrafanaDashboardProvider,
+  mkServiceAliases,
+  resolveListenInterfaceAddresses,
+  ...
 }:
 with lib;
 with types;
@@ -71,14 +72,12 @@ let
     attrName: foldl' recursiveUpdate { } (map (ruleSet: ruleSet.${attrName} or { }) enabledRuleSets);
 
   cefFirewallInterfaces = listToAttrs (
-    map
-      (interfaceName: {
-        name = interfaceName;
-        value = {
-          allowedUDPPorts = [ cfg.cef.port ];
-        };
-      })
-      cfg.cef.listenInterfaces
+    map (interfaceName: {
+      name = interfaceName;
+      value = {
+        allowedUDPPorts = [ cfg.cef.port ];
+      };
+    }) cfg.cef.listenInterfaces
   );
 in
 {

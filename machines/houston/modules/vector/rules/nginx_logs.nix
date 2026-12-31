@@ -92,13 +92,13 @@
               .meta.risk_type = "Search engine bot"
             }
           }
-          
+
           # Check for unknown specific bots first
           if .meta.risk_level == "unknown" {
             if match!(nginx_match.user_agent, r'(?i)(bot|crawl|spider|scan|curl|wget|python|perl|java)') {
               .meta.data_type = "crawler"
               .meta.data_value = "generic"
-              
+
               .meta.risk_level = "none"
               .meta.risk_type = "unknown bot request"
             }

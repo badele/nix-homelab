@@ -56,7 +56,8 @@ let
             icon = entry.icon;
             href = entry.href;
             description = entry.description;
-          } // lib.optionalAttrs (entry.siteMonitor != null) { siteMonitor = entry.siteMonitor; };
+          }
+          // lib.optionalAttrs (entry.siteMonitor != null) { siteMonitor = entry.siteMonitor; };
         }
       ];
     }

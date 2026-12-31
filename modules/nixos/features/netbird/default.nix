@@ -69,17 +69,15 @@ let
     listenInterfaces = publishedMetricsListenInterfaces;
     allow = cfg.public.metricsAllow;
   };
-  mkPublishedMetricTarget =
-    component: port:
-    {
-      targets = map (address: "${address}:${toString port}") publishedMetricsAddresses;
-      labels = {
-        instance = config.networking.hostName;
-        machine = config.networking.hostName;
-        service = appName;
-        inherit component;
-      };
+  mkPublishedMetricTarget = component: port: {
+    targets = map (address: "${address}:${toString port}") publishedMetricsAddresses;
+    labels = {
+      instance = config.networking.hostName;
+      machine = config.networking.hostName;
+      service = appName;
+      inherit component;
     };
+  };
 
   enabledClients = filterAttrs (_: clientCfg: clientCfg.enable) cfg.clients;
   enabledClientValues = attrValues enabledClients;
@@ -659,7 +657,9 @@ in
           interfaces = mkMerge ([ publicFirewall ] ++ clientFirewalls);
           extraForwardRules = mkIf (gatewayForwardRules != "") gatewayForwardRules;
         }
-        (mkIf (cfg.public.enable && publishMetricsCfg.enable) (mkFirewall metricsFirewallCfg netbirdMetricsPorts))
+        (mkIf (cfg.public.enable && publishMetricsCfg.enable) (
+          mkFirewall metricsFirewallCfg netbirdMetricsPorts
+        ))
       ];
 
       services.netbird = {
@@ -701,10 +701,13 @@ in
 
         grafana = mkIf publishCfg.grafana {
           dashboards = [
-            ((mkGrafanaDashboardProvider appName ./grafana/dashboards) // {
-              folder = "NetBird";
-              folderUid = "netbird";
-            })
+            (
+              (mkGrafanaDashboardProvider appName ./grafana/dashboards)
+              // {
+                folder = "NetBird";
+                folderUid = "netbird";
+              }
+            )
           ];
         };
       };

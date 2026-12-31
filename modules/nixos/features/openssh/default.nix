@@ -383,28 +383,28 @@ let
 
   # Client-side aliases, usually on a private instance. The config alias prints
   # the generated tunnel script referenced by ExecStart.
-  mkTunnelAliases =
-    tunnelName: _: {
-      "@service-openssh-tunnel-${tunnelName}-journal" = "journalctl -u ${mkTunnelServiceName tunnelName}";
-      "@service-openssh-tunnel-${tunnelName}-start" = "systemctl start ${mkTunnelServiceName tunnelName}";
-      "@service-openssh-tunnel-${tunnelName}-stop" = "systemctl stop ${mkTunnelServiceName tunnelName}";
-      "@service-openssh-tunnel-${tunnelName}-restart" = "systemctl restart ${mkTunnelServiceName tunnelName}";
-      "@service-openssh-tunnel-${tunnelName}-status" = "systemctl status ${mkTunnelServiceName tunnelName}";
-      "@service-openssh-tunnel-${tunnelName}-config" =
-        "cat $(systemctl cat ${mkTunnelServiceName tunnelName} | grep -oP \"^ExecStart=\\K.*\")";
-    };
+  mkTunnelAliases = tunnelName: _: {
+    "@service-openssh-tunnel-${tunnelName}-journal" = "journalctl -u ${mkTunnelServiceName tunnelName}";
+    "@service-openssh-tunnel-${tunnelName}-start" = "systemctl start ${mkTunnelServiceName tunnelName}";
+    "@service-openssh-tunnel-${tunnelName}-stop" = "systemctl stop ${mkTunnelServiceName tunnelName}";
+    "@service-openssh-tunnel-${tunnelName}-restart" =
+      "systemctl restart ${mkTunnelServiceName tunnelName}";
+    "@service-openssh-tunnel-${tunnelName}-status" =
+      "systemctl status ${mkTunnelServiceName tunnelName}";
+    "@service-openssh-tunnel-${tunnelName}-config" =
+      "cat $(systemctl cat ${mkTunnelServiceName tunnelName} | grep -oP \"^ExecStart=\\K.*\")";
+  };
 
   # Server-side aliases, usually on a public instance. Restricted tunnel users
   # are enforced by sshd, so these aliases manage the global sshd service.
-  mkTunnelUserAliases =
-    userName: _: {
-      "@service-openssh-tunnel-user-${userName}-journal" = "journalctl -u sshd";
-      "@service-openssh-tunnel-user-${userName}-start" = "systemctl start sshd";
-      "@service-openssh-tunnel-user-${userName}-stop" = "systemctl stop sshd";
-      "@service-openssh-tunnel-user-${userName}-restart" = "systemctl restart sshd";
-      "@service-openssh-tunnel-user-${userName}-status" = "systemctl status sshd";
-      "@service-openssh-tunnel-user-${userName}-config" = "systemctl cat sshd";
-    };
+  mkTunnelUserAliases = userName: _: {
+    "@service-openssh-tunnel-user-${userName}-journal" = "journalctl -u sshd";
+    "@service-openssh-tunnel-user-${userName}-start" = "systemctl start sshd";
+    "@service-openssh-tunnel-user-${userName}-stop" = "systemctl stop sshd";
+    "@service-openssh-tunnel-user-${userName}-restart" = "systemctl restart sshd";
+    "@service-openssh-tunnel-user-${userName}-status" = "systemctl status sshd";
+    "@service-openssh-tunnel-user-${userName}-config" = "systemctl cat sshd";
+  };
 
   # Server-side enforcement: key-level restrictions used for inline
   # authorizedKeys. Generated keys get the same text from AuthorizedKeysCommand.
@@ -435,7 +435,9 @@ let
         let
           keyOptions = escapeShellArg (mkRestrictedKeyOptions userCfg);
           serverGeneratorName = mkServerTunnelKeyGeneratorName generatorName;
-          keyFile = escapeShellArg config.clan.core.vars.generators.${serverGeneratorName}.files."id_ed25519.pub".path;
+          keyFile =
+            escapeShellArg
+              config.clan.core.vars.generators.${serverGeneratorName}.files."id_ed25519.pub".path;
         in
         ''
           if [ -r ${keyFile} ]; then

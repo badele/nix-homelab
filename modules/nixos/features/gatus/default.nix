@@ -23,7 +23,8 @@ let
   internalURL = "http://127.0.0.1:${toString listenHttpPort}";
   monitoringURL = internalURL;
   integrationServices =
-    config.homelab.integrations.services // selectSharedIntegrationServices "gatus" cfg.collectIntegrations;
+    config.homelab.integrations.services
+    // selectSharedIntegrationServices "gatus" cfg.collectIntegrations;
 
   # Collect all features with homepage configuration
   featuresWithGatus = lib.filterAttrs (

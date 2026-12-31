@@ -38,7 +38,13 @@ in
   # Hide processes from other users — members of "proc" group retain full visibility
   boot.specialFileSystems."/proc" = {
     fsType = "proc";
-    options = [ "nosuid" "noexec" "nodev" "hidepid=invisible" "gid=proc" ];
+    options = [
+      "nosuid"
+      "noexec"
+      "nodev"
+      "hidepid=invisible"
+      "gid=proc"
+    ];
   };
   users.groups.proc = { };
 

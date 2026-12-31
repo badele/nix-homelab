@@ -1,11 +1,12 @@
-{ config
-, lib
-, pkgs
-, mkFeatureOptions
-, mkGrafanaDashboardProvider
-, mkServiceAliases
-, resolveListenInterfaceAddresses
-, ...
+{
+  config,
+  lib,
+  pkgs,
+  mkFeatureOptions,
+  mkGrafanaDashboardProvider,
+  mkServiceAliases,
+  resolveListenInterfaceAddresses,
+  ...
 }:
 with lib;
 with types;
@@ -25,25 +26,20 @@ let
   listenDnsPorts = map (address: "${address}:53") listenDnsAddresses;
 
   sharedDomainEntries = flatten (map attrValues (attrValues config.homelab.domains.sharedEntries));
-  matchingDomainEntries = filter
-    (
-      entry:
-      entry.enabled
-      && entry.targetAddress != null
-      && any (scope: elem scope cfg.collect.dns) entry.registerScope
-    )
-    sharedDomainEntries;
+  matchingDomainEntries = filter (
+    entry:
+    entry.enabled
+    && entry.targetAddress != null
+    && any (scope: elem scope cfg.collect.dns) entry.registerScope
+  ) sharedDomainEntries;
 
-  matchingDomainAddresses = foldl'
-    (
-      acc: entry:
-        acc
-        // {
-          ${entry.domain} = lib.unique ((acc.${entry.domain} or [ ]) ++ [ entry.targetAddress ]);
-        }
-    )
-    { }
-    matchingDomainEntries;
+  matchingDomainAddresses = foldl' (
+    acc: entry:
+    acc
+    // {
+      ${entry.domain} = lib.unique ((acc.${entry.domain} or [ ]) ++ [ entry.targetAddress ]);
+    }
+  ) { } matchingDomainEntries;
 
   listenHttpPort = 10000 + config.homelab.portRegistry.${appName}.appId;
   exposedURL = "https://${cfg.serviceDomain}";

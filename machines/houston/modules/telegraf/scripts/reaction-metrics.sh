@@ -3,8 +3,8 @@
 set -euo pipefail
 
 @reaction@ show -f json | @jq@ -r '
-.vector | 
-to_entries | 
+.vector |
+to_entries |
 map({
   service: .key,
   total_matches: ([.value[] | select(has("matches")) | .matches] | add // 0),
