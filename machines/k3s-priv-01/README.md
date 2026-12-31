@@ -50,7 +50,7 @@ clan vars get k3s-priv-01 user-password-root/user-password   # root password (on
   `k3s-flux-age`.
 
 First app: it-tools, deployed by Flux
-([`kubernetes/apps/base/it-tools`](../../kubernetes/apps/base/it-tools)), name
+([`kubernetes/features/it-tools`](../../kubernetes/features/it-tools)), name
 and menu published by `homelab.features.k3s.apps`.
 
 Cluster access (kubectl, k9s): [docs/K3S-ACCESS.md](../../docs/K3S-ACCESS.md),

@@ -1,11 +1,11 @@
 # it-tools: first application deployed by Flux (stateless, no data).
 # Replaces the NixOS recipe modules/nixos/features/it-tools (legacy, kept as a
 # fallback on constellation; docs/FLUX.md, « Migrating a NixOS recipe »).
+# Options of an instance: ./options.yaml.
 apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease
 metadata:
   name: it-tools
-  namespace: it-tools
   annotations:
     # docs/features/flux.md: shown in docs/all-features.md (just doc-update)
     homelab/description: Collection of handy online tools for developers, with great UX
@@ -65,7 +65,7 @@ spec:
       app:
         className: traefik
         hosts:
-          - host: it-tools.ma-cabane.net
+          - host: ${APP_HOST}
             paths:
               - path: /
                 service:

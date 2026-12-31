@@ -272,7 +272,7 @@ in
       ];
       vector.victorialogs.enable = true;
 
-      # grist: moved to k3s-priv-01 (Flux, kubernetes/apps/private/grist),
+      # grist: moved to k3s-priv-01 (Flux, kubernetes/apps/private/grist-01),
       # started empty. Disabled here; its data stay in /data/podman/grist.
       # Rollback: the previous settings (git history), with its address in
       # ./networking.nix.

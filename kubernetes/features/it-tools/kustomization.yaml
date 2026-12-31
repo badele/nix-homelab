@@ -1,9 +1,6 @@
+# Feature it-tools: stateless, no data to back up (no component volsync).
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
   - namespace.yaml
-  - secret.sops.yaml
-  - middleware.yaml
   - helmrelease.yaml
-components:
-  - ../../../../components/volsync

@@ -1,0 +1,8 @@
+# Options of an instance of it-tools (ks.yaml, postBuild.substitute), checked
+# by just k8s-check.
+APP:
+  required: true
+  description: Instance name <app>-<NN> (namespace, Flux Kustomization)
+APP_HOST:
+  required: true
+  description: Domain of the instance (Ingress), e.g. it-tools.ma-cabane.net

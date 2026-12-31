@@ -1,6 +1,7 @@
 # grist, single-user (no login system, like the NixOS recipe it replaces).
 # The image runs non-root directly (its entrypoint only switches user when
-# started as root): uid 1000 owns /persist (VOLSYNC_UID of ks.yaml).
+# started as root): uid 1000 owns /persist (VOLSYNC_UID).
+# Options of an instance: ./options.yaml.
 apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease
 metadata:
@@ -34,7 +35,7 @@ spec:
               repository: docker.io/gristlabs/grist
               tag: 1.7.23
             env:
-              APP_HOME_URL: https://grist.ma-cabane.net
+              APP_HOME_URL: https://${APP_HOST}
               HOME: /tmp # no home directory for uid 1000 in the image
               # New install: skip the Quick setup gate (boot key, login choice),
               # straight into service in single-user mode like the NixOS recipe
@@ -44,8 +45,8 @@ spec:
               GRIST_SANDBOX_FLAVOR: unsandboxed
             envFrom:
               - secretRef:
-                  # secret.sops.yaml: GRIST_SESSION_SECRET, and GRIST_DEFAULT_EMAIL (owner of
-                  # the documents: same as homelab.domainEmailAdmin of constellation)
+                  # secret.sops.yaml of the instance: GRIST_SESSION_SECRET, and
+                  # GRIST_DEFAULT_EMAIL (owner of the documents)
                   name: grist-secret
             probes:
               liveness:
@@ -114,7 +115,7 @@ spec:
         annotations:
           traefik.ingress.kubernetes.io/router.middlewares: ${APP}-security-headers@kubernetescrd
         hosts:
-          - host: grist.ma-cabane.net
+          - host: ${APP_HOST}
             paths:
               - path: /
                 service:

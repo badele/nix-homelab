@@ -40,6 +40,15 @@ repos:
         stages:
           - commit
         files: secrets\.yml$
+      - id: k8s-check
+        name: k8s-check
+        description: Check the Kubernetes instances against the options of their feature.
+        language: system
+        entry: just k8s-check
+        pass_filenames: false
+        stages:
+          - commit
+        files: ^kubernetes/
       - id: deno-fmt
         name: deno-fmt
         description: Format deno code with deno fmt.

@@ -8,7 +8,7 @@ architecture: [INFRA.md](../INFRA.md), section « Data and backups ».
 > snapshots) and VolSync are installed by Flux (`kubernetes/infra`). Backup
 > (`copyMethod: Snapshot`) and restore (method A) validated on a test PVC.
 > The YAML snippets are validated by the pilot (test PVC in
-> `kubernetes/apps/private/volsync-pilot/`, then grist); the points still to
+> `volsync-pilot`, removed since, then grist); the points still to
 > check are marked **(to validate)**.
 
 ## Principles
@@ -59,51 +59,54 @@ used because it conflicts with Flux. This rule replaces it.
 
 ```
 s3://backup-private/                 # bucket of the k3s-private cluster
-├── <app>/                           # one restic repository per app (its PVC)
-│   e.g. grist/, linkding/
+├── <app>-<NN>/                      # one restic repository per instance (its PVC)
+│   e.g. grist-01/, grist-02/, linkding-01/
 └── pg/<pg-cluster>/                 # CloudNativePG backups
 s3://backup-public/                  # bucket of the k3s-public cluster
-└── <app>/
+└── <app>-<NN>/
 ```
 
 ## Declaring the backup of an app
 
-The k3s equivalent of `clan.core.state`: the app declares its data, the
-backups and the restore follow. The kustomize component
-`kubernetes/components/volsync/` provides, for an app `<app>`:
+The k3s equivalent of `clan.core.state`: a feature declares its data, the
+backups and the restore follow. A feature (`kubernetes/features/<app>/`) that
+has data uses the kustomize component `kubernetes/components/volsync/`
+(`components: [../../components/volsync]`), which provides, for each instance
+`<app>-<NN>` (`APP`):
 
 | Object | Role |
 |---|---|
-| PVC `<app>` (StorageClass `zfs`) | the data volume, used by the app (`existingClaim: <app>`). Created from the last backup (populator), empty for a new app |
-| `ReplicationSource <app>` | scheduled backup, retention 7 daily, 4 weekly, 6 monthly |
-| `ReplicationDestination <app>-dst` | restore of the PVC when it is created |
-| Secret `<app>-volsync` | repository `<base>/<app>`, restic password and Garage key, filled by Flux |
+| PVC `<app>-<NN>` (StorageClass `zfs`) | the data volume, used by the app (`existingClaim: ${APP}`). Created from the last backup (populator), empty for a new instance |
+| `ReplicationSource <app>-<NN>` | scheduled backup, retention 7 daily, 4 weekly, 6 monthly |
+| `ReplicationDestination <app>-<NN>-dst` | restore of the PVC when it is created |
+| Secret `<app>-<NN>-volsync` | repository `<base>/<app>-<NN>`, restic password and Garage key, filled by Flux |
 
-The app has its own Flux Kustomization (`ks.yaml`), which fills the variables
-of the component:
+Where is what, for the instance `grist-01` of the private cluster:
 
-```
-kubernetes/apps/private/<app>/
-├── ks.yaml                # Flux Kustomization: postBuild variables
-└── app/
-    ├── kustomization.yaml # resources + components: [../../../../components/volsync]
-    ├── namespace.yaml
-    └── helmrelease.yaml   # the app, with existingClaim: ${APP}
-```
+| What | Where |
+|---|---|
+| Feature (manifests, options) | `kubernetes/features/grist/` |
+| Instance (options, secrets) | `kubernetes/apps/private/grist-01/` |
+| Namespace, Flux Kustomization, PVC | `grist-01` |
+| Backup repository | `s3://backup-private/grist-01` |
+| Commands | `just k3s-backup-{create,list,restore} grist-01` |
+
+The options of the component (`kubernetes/components/volsync/options.yaml`)
+are set in the `ks.yaml` of the instance, with those of the feature:
 
 ```yaml
-# ks.yaml (example: kubernetes/apps/private/volsync-pilot/ks.yaml)
+# ks.yaml of an instance (example: kubernetes/apps/private/grist-01/ks.yaml)
 spec:
-  path: ./kubernetes/apps/private/<app>/app
-  targetNamespace: <app>
+  path: ./kubernetes/apps/private/grist-01
+  targetNamespace: grist-01
   timeout: 15m             # the PVC is restored before the app starts
   postBuild:
     substitute:
-      APP: <app>
+      APP: grist-01
+      APP_HOST: grist.ma-cabane.net    # option of the feature
       VOLSYNC_CAPACITY: 5Gi            # default 1Gi
-      VOLSYNC_SCHEDULE: "30 2 * * *"   # cron, UTC; default "0 3 * * *" (4 am in Paris)
-      VOLSYNC_UID: "1000"              # owner of the app's files, default 1000
-      VOLSYNC_GID: "1000"
+      # VOLSYNC_SCHEDULE: "30 2 * * *" # cron, UTC; default "0 3 * * *" (4 am in Paris)
+      # VOLSYNC_UID: "1000"            # owner of the app's files, default 1000
     substituteFrom:
       - kind: Secret
         name: volsync-restic
@@ -115,7 +118,7 @@ the Kustomization `infra`): `VOLSYNC_REPOSITORY_BASE`,
 `VOLSYNC_RESTIC_PASSWORD`, `VOLSYNC_S3_ACCESS_KEY_ID`,
 `VOLSYNC_S3_SECRET_ACCESS_KEY`, `VOLSYNC_S3_REGION`. No sops file per app.
 
-Flux substitutes `${…}` in **every** manifest of the app: a `${VAR}` that is
+Flux substitutes `${…}` in **every** manifest of the instance: a `${VAR}` that is
 not Flux's (a shell script in a ConfigMap, for example) is emptied. Exclude
 such a resource with the annotation
 `kustomize.toolkit.fluxcd.io/substitute: disabled`.
@@ -130,7 +133,7 @@ cut, which SQLite and the embedded databases survive. Postgres still goes
 through CloudNativePG. The restic cache (index of the repository) is on
 `local-path`: not backed up, not in `rpool/k3s`.
 
-Validated by the pilot (`kubernetes/apps/private/volsync-pilot/`). What it
+Validated by the pilot, then by grist. What it
 needs:
 - the pods may reach Garage: `podEgress.allowed` of the k3s feature (NixOS
   firewall of the node), `192.168.244.32:443`;
@@ -155,13 +158,14 @@ current kubeconfig (`k3s-priv-01` by default, last argument):
 | Command | What it does |
 |---|---|
 | `just k3s-backup-create <app>` | backup now, on top of the schedule (before a move or a risky operation): sets `trigger.manual`, waits, prints the restic summary, removes `trigger.manual` (it replaces the schedule while set) |
-| `just k3s-backup-list <app>` | `restic snapshots` of the repository, from the admin workstation (credentials read from the cluster Secret, kept in memory) |
+| `just k3s-backup-list <app> [private\|public]` | `restic snapshots` of the repository, from the admin workstation. Credentials read from Git (`volsync-restic.sops.yaml` of the cluster), kept in memory: works when the app or the whole cluster is gone |
+| `just k3s-backup-copy <src> <dst> [private\|public]` | copy the backups of an instance to another one in the same bucket (rename an instance: `restic copy`, same password, deduplicated). Refuses an existing destination |
 | `just k3s-backup-restore <app> [latest\|<date>]` | restore into the existing PVC: asks to type the app name, suspends Flux and the scheduled backup, stops the workloads mounting the PVC, restores (`restoreAsOf` for a date, files absent from the backup deleted), then restarts everything. On failure the app stays stopped |
 
 ```bash
-just k3s-backup-create grist
-just k3s-backup-list grist
-just k3s-backup-restore grist 2026-12-30T03:00:00Z
+just k3s-backup-create grist-01
+just k3s-backup-list grist-01
+just k3s-backup-restore grist-01 2026-12-30T03:00:00Z
 ```
 
 ### Checking the backups

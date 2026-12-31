@@ -29,7 +29,7 @@
       </tr>
       <tr>
         <th>Source</th>
-        <td><a href="../../kubernetes/apps/base/it-tools">kubernetes/apps/base/it-tools</a></td>
+        <td><a href="../../kubernetes/features/it-tools">kubernetes/features/it-tools</a></td>
       </tr>
     </tbody>
   </table>

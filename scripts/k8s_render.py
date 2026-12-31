@@ -3,7 +3,9 @@
 
 Usage: k8s_render.py APP OUTDIR
 
-- APP: folder kubernetes/{apps,infra}/base/APP/
+- APP: folder kubernetes/features/APP/ (an application) or
+  kubernetes/infra/base/APP/ (a controller). The ${VAR} options of a feature
+  stay as they are: the scanners do not need their values.
 - Each HelmRelease is rendered with `helm template`, from its chart source
   (chartRef → OCIRepository, or chart.spec → HelmRepository, both read in
   kubernetes/infra/base/sources/) and its spec.values.
@@ -85,15 +87,15 @@ def main():
     if len(sys.argv) != 3:
         die("usage: k8s_render.py APP OUTDIR")
     app, outdir = sys.argv[1], Path(sys.argv[2])
-    folders = [p for p in (ROOT / "apps" / "base" / app, ROOT / "infra" / "base" / app) if p.is_dir()]
+    folders = [p for p in (ROOT / "features" / app, ROOT / "infra" / "base" / app) if p.is_dir()]
     if not folders:
-        die(f"no folder kubernetes/{{apps,infra}}/base/{app}")
+        die(f"no folder kubernetes/features/{app} or kubernetes/infra/base/{app}")
     outdir.mkdir(parents=True, exist_ok=True)
     srcs = sources()
     rendered = []
 
     for path in sorted(folders[0].glob("*.yaml")):
-        if path.name == "kustomization.yaml":
+        if path.name in ("kustomization.yaml", "options.yaml"):
             continue
         docs = load_all(path)
         hrs = [d for d in docs if d.get("kind") == "HelmRelease"]

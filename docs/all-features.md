@@ -519,7 +519,7 @@ just doc-update
       <td><a href="/docs/features/grist.md#legacy-nixos-recipe">grist 📚</a></td>
       <td>podman(1.7.7)</td>
       <td>k3s(1.7.23)</td>
-      <td><a href="/kubernetes/apps/private/grist">kubernetes/apps/private/grist</a></td>
+      <td><a href="/kubernetes/features/grist">kubernetes/features/grist</a></td>
       <td><a href="/modules/nixos/features/grist">modules/nixos/features/grist</a></td>
     </tr>
     <tr>
@@ -529,7 +529,7 @@ just doc-update
       <td><a href="/docs/features/it-tools.md#legacy-nixos-recipe">it-tools 📚</a></td>
       <td>podman(2025.10.12)</td>
       <td>k3s(2026.11.22)</td>
-      <td><a href="/kubernetes/apps/base/it-tools">kubernetes/apps/base/it-tools</a></td>
+      <td><a href="/kubernetes/features/it-tools">kubernetes/features/it-tools</a></td>
       <td><a href="/modules/nixos/features/it-tools">modules/nixos/features/it-tools</a></td>
     </tr>
   </tbody>

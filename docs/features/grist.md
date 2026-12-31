@@ -29,7 +29,7 @@
       </tr>
       <tr>
         <th>Source</th>
-        <td><a href="../../kubernetes/apps/private/grist/app">kubernetes/apps/private/grist/app</a></td>
+        <td><a href="../../kubernetes/features/grist">kubernetes/features/grist</a></td>
       </tr>
     </tbody>
   </table>

@@ -199,10 +199,11 @@ redeploys it-tools without intervention.
 | cert-manager: wildcard `*.ma-cabane.net` (Let's Encrypt, DNS-01 Hetzner), default certificate of Traefik ([docs/FLUX.md](docs/FLUX.md), « Certificates ») | 🔧 |
 | App names in blocky: `homelab.features.k3s.apps` (external-dns not needed for the private cluster); replaced by k8s-gateway in phase 3 | ✅ |
 | Renovate: `renovate.json5` (Flux charts and images, 14 days minimum), `just renovate-check`, GitHub App Mend ([docs/FLUX.md](docs/FLUX.md), « Updates ») | ✅ |
-| VolSync (restic → `backup-private`, `copyMethod: Snapshot`): backup and restore validated on a test PVC (`kubernetes/apps/private/volsync-pilot/`) | ✅ |
+| VolSync (restic → `backup-private`, `copyMethod: Snapshot`): backup and restore validated on a test app, then on grist (full destruction, restored from Garage) | ✅ |
 | CloudNativePG (Barman → Garage) | ⬜ |
 | Monitoring | ⬜ |
-| Restore test of a PVC and a database on a new cluster ([docs/K3S-BACKUP.md](docs/K3S-BACKUP.md)) | ⬜ |
+| Restore test of a PVC: grist destroyed (namespace, volumes, datasets), rebuilt by Flux and restored from Garage ([docs/K3S-BACKUP.md](docs/K3S-BACKUP.md)) | ✅ |
+| Restore test of a database (CloudNativePG) on a new cluster | ⬜ |
 | Off-site `rclone sync` on s3-01 (systemd timer, credentials in clan vars) | ⬜ (waits for the S3 account) |
 | Garage recovery from the off-site S3: rebuilt Garage (`clan machines install`, same S3 keys from the clan vars) + `rclone sync` off-site → Garage (recipe), the clusters unchanged ([docs/K3S-BACKUP.md](docs/K3S-BACKUP.md), « Loss of Garage ») | ⬜ |
 | Test: Garage rebuilt in a disposable VM from the off-site S3, then an app restored from it | ⬜ |
@@ -247,6 +248,12 @@ works with the manifests and the off-site backups.
 
 - **Renovate + CI** from phase 1 on: charts and images in `kubernetes/`, `appImage` pinned on the remote servers,
   monthly `flake.lock`, build of the machines and `clan vars check`.
+  - pre-commit CI ⬜ (`.github/workflows/pre-commit.disable` today, set aside because the devshell was long to
+    build): a light `devShells.ci` (only binary-cache packages: just, pre-commit, Python + pyyaml, nixpkgs-fmt, deno,
+    kubectl, fluxcd; not OpenTofu with plugins, gosect, nixpkgs-master, clan-cli), `just ci` =
+    `nix develop .#ci -c pre-commit run --all-files` to reproduce the CI locally (measure its first build first), then
+    the workflow with Nix and a cache of the store (`nix-community/cache-nix-action` or `magic-nix-cache`);
+    `SKIP=docupdate` (evaluates every machine, stays local). `just k8s-check` then runs the same everywhere.
 - Disk encryption of the servers (network-bound: Clevis in the initrd + Tang): Tang on the rb4011 router, VLAN infra
   `192.168.244.253:7654` (`infra/network/rb4011/`) 🔧; pilot LUKS + Clevis on k3s-priv-01 (reinstall = phase 1
   rebuild test) ⬜; s3-01: `rpool/crypt` (root, `/var/lib`, `/home`) unlocked in the initrd by Clevis + Tang,
@@ -631,8 +638,8 @@ kubeconfig per cluster in `~/.kube/<node>.yml` (`just k3s-kubeconfig <node>`). P
 
 ### What Flux manages
 
-Tree (in place: `clusters/private`, `infra/base/sources`, `apps/base/it-tools`; details and procedures:
-[docs/FLUX.md](docs/FLUX.md)):
+Tree (in place: `clusters/private`, `infra/base`, `components/volsync`, `features/{it-tools,grist}`; details and
+procedures: [docs/FLUX.md](docs/FLUX.md)):
 
 ```
 kubernetes/
@@ -643,10 +650,14 @@ kubernetes/
 │   ├── cloudnative-pg/      # Postgres operator
 │   ├── volsync/             # PVC backups (restic → S3)
 │   └── monitoring/          # VictoriaMetrics, Grafana, gatus
-└── apps/
-    ├── it-tools/            # HelmRelease (bjw-s app-template) or official chart
-    └── …
+├── components/      # reusable parts of a feature: volsync (backup and restore of its data)
+├── features/<app>/  # an application, like a NixOS feature: manifests + options.yaml
+└── apps/<c>/<app>-<NN>/     # an instance: ks.yaml (options) + its secrets
 ```
+
+Like `modules/nixos/features/<app>` and `homelab.features.<app> = { … }` in a machine: the feature is written once,
+each cluster instantiates it (`grist-01`, `grist-02`… one namespace, one volume, one backup repository each).
+`just k8s-check` (pre-commit) checks the instances against the options of their feature.
 
 The **shared base** is provided by the ecosystem: ingress (Traefik), certificates (cert-manager), DNS (external-dns),
 network isolation (NetworkPolicies, supported by k3s). An app declares its domain in its `Ingress`, the rest follows.

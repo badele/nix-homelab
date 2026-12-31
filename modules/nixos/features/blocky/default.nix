@@ -60,7 +60,7 @@ in
 
       settings = mkOption {
         type = lib.types.attrsOf lib.types.anything;
-        default = import ./settings.nix { inherit config lib appName; };
+        default = import ./settings.nix;
         description = ''
           ${appDisplayName} configuration. Refer to
           <https://0xerr0r.github.io/blocky/configuration/>

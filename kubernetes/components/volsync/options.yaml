@@ -1,0 +1,33 @@
+# Options of the component volsync, for every feature that uses it (checked by
+# just k8s-check). from: <Secret>: given by postBuild.substituteFrom, not set
+# in the instance.
+APP:
+  required: true
+  description: Instance name <app>-<NN> (namespace, PVC, repository <base>/<APP>)
+VOLSYNC_CAPACITY:
+  default: 1Gi
+  description: Size of the data volume (a ZFS quota, not a reservation)
+VOLSYNC_SCHEDULE:
+  default: "0 3 * * *"
+  description: Backup time, cron in UTC (4 am in Paris)
+VOLSYNC_UID:
+  default: "1000"
+  description: Owner of the files of the app; the backup and restore pods run as this user
+VOLSYNC_GID:
+  default: "1000"
+  description: Group of the files of the app
+VOLSYNC_REPOSITORY_BASE:
+  from: volsync-restic
+  description: Bucket of the cluster, e.g. s3:https://garage.ma-cabane.net/backup-private
+VOLSYNC_RESTIC_PASSWORD:
+  from: volsync-restic
+  description: Restic password of the cluster
+VOLSYNC_S3_ACCESS_KEY_ID:
+  from: volsync-restic
+  description: Garage key of the cluster
+VOLSYNC_S3_SECRET_ACCESS_KEY:
+  from: volsync-restic
+  description: Garage key of the cluster
+VOLSYNC_S3_REGION:
+  from: volsync-restic
+  description: S3 region (garage)

@@ -1,0 +1,22 @@
+# Instance it-tools-01 of the feature it-tools (kubernetes/features/it-tools):
+# the options of ../../../features/it-tools/options.yaml, checked by
+# just k8s-check.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: it-tools-01
+  namespace: flux-system
+spec:
+  path: ./kubernetes/apps/private/it-tools-01
+  targetNamespace: it-tools-01
+  interval: 10m
+  retryInterval: 1m
+  prune: true
+  wait: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  postBuild:
+    substitute:
+      APP: it-tools-01
+      APP_HOST: it-tools.ma-cabane.net
