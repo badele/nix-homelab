@@ -458,6 +458,40 @@ flux-next MACHINE="k3s-priv-01":
     echo "Kustomizations (applied as soon as a new commit is fetched)"
     k get kustomizations -o json | jq -r '.items[] | "  \(.metadata.name | . + " " * (14 - length)) \((.status.lastAppliedRevision // "-") | sub(".*:"; "") | .[0:7])  \([.status.conditions[]? | select(.type == "Ready") | .status][0] | if . == "True" then "Ready" else "not Ready" end)"'
 
+# Make cluster CONTEXT follow BRANCH of GitHub, to test an app before merging (back with BRANCH=main); without BRANCH: show the branch it follows
+[group('k3s')]
+flux-branch BRANCH="" CONTEXT="k3s-priv-01":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    for tool in kubectl flux jq git; do
+      command -v "$tool" >/dev/null || { echo "error: $tool not found, load the devshell (nix develop)" >&2; exit 1; }
+    done
+    k() { kubectl --context "{{CONTEXT}}" -n flux-system "$@"; }
+    repo="$(k get gitrepository flux-system -o json)"
+    url="$(jq -r .spec.url <<<"$repo")"
+    current="$(jq -r .spec.ref.branch <<<"$repo")"
+    revision="$(jq -r '(.status.artifact.revision // "-") | sub(".*:"; "") | .[0:7]' <<<"$repo")"
+    branch="{{BRANCH}}"
+    if [ -z "$branch" ]; then
+      echo "{{CONTEXT}} follows $current ($revision)"
+      exit 0
+    fi
+    remote="$(git ls-remote "$url" "refs/heads/$branch" | cut -f1)"
+    [ -n "$remote" ] || { echo "error: no branch $branch on GitHub, push it first: git push -u origin $branch" >&2; exit 1; }
+    local_rev="$(git rev-parse -q --verify "refs/heads/$branch" || true)"
+    if [ -n "$local_rev" ] && [ "$local_rev" != "$remote" ]; then
+      echo "warning: local $branch (${local_rev:0:7}) differs from GitHub (${remote:0:7}), Flux applies GitHub: git push?" >&2
+    fi
+    # The k3s module declares main (flux.branch): this patch lasts until k3s restarts
+    k patch gitrepository flux-system --type merge -p "{\"spec\":{\"ref\":{\"branch\":\"$branch\"}}}" >/dev/null
+    echo "{{CONTEXT}}: $current -> $branch (${remote:0:7})"
+    flux --context "{{CONTEXT}}" reconcile kustomization flux-system -n flux-system --with-source
+    if [ "$branch" = main ]; then
+      echo "Back on main: Flux removes the instances only on $current, their volumes (Retain) and backups stay: just k3s-app-reset <app>"
+    else
+      echo "Temporary: a restart of k3s brings the cluster back to main. Back with: just flux-branch main"
+    fi
+
 [doc('Security scan of a Flux app (kubernetes/*/base/APP): manifests as rendered (trivy config), then images (trivy image). Summary by default. ARGS, any order: a severity list (default HIGH,CRITICAL, images only), --detail (full report), other trivy image flags (--ignore-unfixed…)')]
 [group('k3s')]
 k8s-scan APP *ARGS:
@@ -709,6 +743,103 @@ k3s-backup-restore APP ASOF="latest" CONTEXT="k3s-priv-01":
     echo "$status" | jq -r '.latestMoverStatus.logs // empty'
     [ "$(echo "$status" | jq -r '.latestMoverStatus.result')" = "Successful" ] && ok=true
     $ok
+
+# Delete instance APP with its volumes and backups, to start it again empty (asks a confirmation if APP is on main)
+[group('k3s')]
+k3s-app-reset APP CONTEXT="k3s-priv-01" CLUSTER="private":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    for tool in kubectl flux jq git sops restic; do
+      command -v "$tool" >/dev/null || { echo "error: $tool not found, load the devshell (nix develop)" >&2; exit 1; }
+    done
+    app="{{APP}}" ctx="{{CONTEXT}}" zfsns="zfs-localpv"
+    kc() { kubectl --context "$ctx" "$@"; }
+
+    # Real data or a test: an instance on main must be confirmed by its name
+    git fetch -q origin main
+    on_main=false
+    git cat-file -e "origin/main:kubernetes/apps/{{CLUSTER}}/$app/ks.yaml" 2>/dev/null && on_main=true
+
+    # Inventory before deleting anything: bound or Released PVs of the
+    # namespace (an instance already removed by Flux leaves Released PVs),
+    # and the ZFS snapshots of its VolumeSnapshotContents (handle <volume>@<snapshot>)
+    pvs="$(kc get pv -o json | jq -r --arg ns "$app" '.items[] | select(.spec.claimRef.namespace == $ns) | .metadata.name')"
+    snaps="$(kc get volumesnapshotcontent -o json | jq -r --arg ns "$app" '.items[]
+      | select(.spec.volumeSnapshotRef.namespace == $ns) | .status.snapshotHandle // empty | sub(".*@"; "")')"
+    has_ns=false; kc get namespace "$app" >/dev/null 2>&1 && has_ns=true
+    has_ks=false; kc -n flux-system get kustomization "$app" >/dev/null 2>&1 && has_ks=true
+
+    # Backups: credentials read from Git, kept in this environment only
+    f="kubernetes/infra/{{CLUSTER}}/volsync-restic.sops.yaml"
+    [ -f "$f" ] || { echo "error: $f not found (CLUSTER: private, public…)" >&2; exit 1; }
+    g() { sops decrypt --extract "[\"stringData\"][\"$1\"]" "$f"; }
+    export RESTIC_REPOSITORY="$(g VOLSYNC_REPOSITORY_BASE)/$app"
+    export RESTIC_PASSWORD="$(g VOLSYNC_RESTIC_PASSWORD)"
+    export AWS_ACCESS_KEY_ID="$(g VOLSYNC_S3_ACCESS_KEY_ID)"
+    export AWS_SECRET_ACCESS_KEY="$(g VOLSYNC_S3_SECRET_ACCESS_KEY)"
+    export AWS_DEFAULT_REGION="$(g VOLSYNC_S3_REGION)"
+    backups=0
+    restic cat config >/dev/null 2>&1 && backups="$(restic snapshots --json | jq length)"
+
+    echo "Reset of $app ($ctx):"
+    echo "  namespace  $($has_ns && echo "$app, deleted with everything in it" || echo "absent")"
+    echo "  volumes    $(wc -w <<<"$pvs") PV, deleted with their dataset: $(echo $pvs)"
+    echo "  snapshots  $(wc -w <<<"$snaps") ZFS snapshot(s)"
+    echo "  backups    $backups restic snapshot(s) in $RESTIC_REPOSITORY, forgotten"
+    if $on_main; then
+      echo "$app is on main: its data are real and cannot be recovered after this."
+      read -r -p "Type the app name to confirm: " answer
+      [ "$answer" = "$app" ] || { echo "aborted" >&2; exit 1; }
+    else
+      echo "$app is not on main (test instance): no confirmation."
+    fi
+
+    # Flux must not recreate the instance while it is deleted
+    $has_ks && flux --context "$ctx" suspend kustomization "$app" -n flux-system >/dev/null
+    for pv in $pvs; do
+      kc patch pv "$pv" -p '{"spec":{"persistentVolumeReclaimPolicy":"Delete"}}' >/dev/null
+    done
+    if $has_ns; then
+      echo "deleting namespace $app (HelmReleases uninstalled)…"
+      kc delete namespace "$app" --wait --timeout=5m >/dev/null
+    fi
+
+    left() {  # what is left of the inventory
+      for pv in $pvs; do
+        kc get pv "$pv" -o name 2>/dev/null || true
+        kc -n "$zfsns" get zfsvolume "$pv" -o name 2>/dev/null || true
+      done
+      for s in $snaps; do kc -n "$zfsns" get zfssnapshot "$s" -o name 2>/dev/null || true; done
+    }
+    gone() { for _ in $(seq 1 60); do [ -z "$(left)" ] && return 0; sleep 5; done; return 1; }
+    echo "waiting for the datasets to be destroyed…"
+    if ! gone; then
+      # Left over: clones before their snapshot, snapshots before their source
+      for pv in $pvs; do
+        [ -n "$(kc -n "$zfsns" get zfsvolume "$pv" -o jsonpath='{.spec.snapname}' 2>/dev/null || true)" ] \
+          && kc -n "$zfsns" delete zfsvolume "$pv" --wait=false >/dev/null
+      done
+      for s in $snaps; do kc -n "$zfsns" delete zfssnapshot "$s" --ignore-not-found --wait=false >/dev/null; done
+      for pv in $pvs; do kc -n "$zfsns" delete zfsvolume "$pv" --ignore-not-found --wait=false >/dev/null; done
+      if ! gone; then
+        echo "error: still there after 10 min:" >&2
+        left >&2
+        echo "  check: kubectl -n $zfsns get zfsvolumes,zfssnapshots; zfs list -t all -r rpool/k3s (on the node)" >&2
+        exit 1
+      fi
+    fi
+
+    # An empty repository restores an empty volume: no need to delete it
+    if [ "$backups" -gt 0 ]; then
+      echo "forgetting the $backups backup(s)…"
+      restic snapshots --json | jq -r '.[].id' | xargs restic forget --prune --quiet
+    fi
+
+    echo "$app reset: $(wc -w <<<"$pvs") volume(s), $(wc -w <<<"$snaps") ZFS snapshot(s), $backups backup(s) deleted."
+    if $has_ks && kc -n flux-system get kustomization "$app" >/dev/null 2>&1; then
+      flux --context "$ctx" resume kustomization "$app" -n flux-system >/dev/null
+      echo "Flux still declares $app: recreated empty (just flux-status)."
+    fi
 
 ###############################################################################
 # MikroTik (infra/network/<device>)

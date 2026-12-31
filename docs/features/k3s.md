@@ -89,6 +89,9 @@ Never `kubectl delete pv` on a `zfs` PV: the dataset stays, with its
 the `ZFSVolume` then destroys it. A PVC restored from a snapshot is a ZFS
 clone: delete it before the snapshot, and the snapshot before its source.
 
+`just k3s-app-reset <app>-<NN>` does all of this for an instance (and forgets
+its backups): [K3S-BACKUP.md](../K3S-BACKUP.md).
+
 ## Network isolation
 
 The node has a single NIC (INFRA.md, « Network plan »). Four mechanisms, all
