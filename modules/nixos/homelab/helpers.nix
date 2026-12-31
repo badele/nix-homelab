@@ -118,9 +118,9 @@ let
     migratedTo = mkOption {
       type = nullOr str;
       default = null;
-      example = "kubernetes/apps/base/it-tools";
+      example = "kubernetes/features/it-tools";
       description = ''
-        Folder of the app that replaces this NixOS recipe (k3s, Flux). The
+        Feature (kubernetes/features/<app>) that replaces this NixOS recipe (k3s, Flux). The
         recipe stays usable (fallback, rollback) and is listed in « Legacy
         NixOS recipes » (docs/all-features.md, docs/FLUX.md).
       '';

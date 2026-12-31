@@ -388,6 +388,11 @@ k3s-kubeconfig MACHINE:
     chmod 0600 "$out.tmp" && mv "$out.tmp" "$out"
     echo "$out written (cluster-admin, keep it private). Open a new shell, then: kubectl --context {{MACHINE}} get nodes"
 
+# Check the Kubernetes apps without a cluster: instance names <app>-<NN>, options of the features (options.yaml)
+[group('k3s')]
+k8s-check:
+    python3 scripts/k8s_check_instances.py kubernetes
+
 # Live state of Flux on cluster CONTEXT: Kustomizations and HelmReleases (Ctrl+C to quit)
 [group('k3s')]
 flux-status CONTEXT="k3s-priv-01":
@@ -579,21 +584,49 @@ k3s-backup-create APP CONTEXT="k3s-priv-01":
     [ "$(echo "$status" | jq -r '.latestMoverStatus.result')" = "Successful" ] || { echo "error: backup failed" >&2; exit 1; }
     echo "backup $name: OK"
 
-# List the backups (restic snapshots) of APP, read from Garage with the restic Secret of the cluster
+# List the backups (restic snapshots) of APP, from Garage, with the sops credentials of CLUSTER (works without the cluster)
 [group('k3s')]
-k3s-backup-list APP CONTEXT="k3s-priv-01":
+k3s-backup-list APP CLUSTER="private":
     #!/usr/bin/env bash
     set -euo pipefail
-    for tool in kubectl jq restic; do
+    for tool in sops restic; do
       command -v "$tool" >/dev/null || { echo "error: $tool not found, load the devshell (nix develop)" >&2; exit 1; }
     done
-    k() { kubectl --context "{{CONTEXT}}" -n "{{APP}}" "$@"; }
-    secret="$(k get replicationsource "{{APP}}" -o jsonpath='{.spec.restic.repository}')"
+    # Read from Git, not from the cluster: the app (or the cluster) may be gone
+    f="kubernetes/infra/{{CLUSTER}}/volsync-restic.sops.yaml"
+    [ -f "$f" ] || { echo "error: $f not found (CLUSTER: private, public…)" >&2; exit 1; }
+    g() { sops decrypt --extract "[\"stringData\"][\"$1\"]" "$f"; }
     # Credentials in the environment of this script only, never on disk
-    eval "$(k get secret "$secret" -o json \
-      | jq -r '.data | to_entries[] | "export \(.key)=\(.value | @base64d | @sh)"')"
+    export RESTIC_REPOSITORY="$(g VOLSYNC_REPOSITORY_BASE)/{{APP}}"
+    export RESTIC_PASSWORD="$(g VOLSYNC_RESTIC_PASSWORD)"
+    export AWS_ACCESS_KEY_ID="$(g VOLSYNC_S3_ACCESS_KEY_ID)"
+    export AWS_SECRET_ACCESS_KEY="$(g VOLSYNC_S3_SECRET_ACCESS_KEY)"
+    export AWS_DEFAULT_REGION="$(g VOLSYNC_S3_REGION)"
     echo "repository: $RESTIC_REPOSITORY"
     restic snapshots --compact
+
+# Copy the backups of instance SRC to instance DST (rename, move in the same bucket), credentials from Git
+[group('k3s')]
+k3s-backup-copy SRC DST CLUSTER="private":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    for tool in sops restic; do
+      command -v "$tool" >/dev/null || { echo "error: $tool not found, load the devshell (nix develop)" >&2; exit 1; }
+    done
+    f="kubernetes/infra/{{CLUSTER}}/volsync-restic.sops.yaml"
+    [ -f "$f" ] || { echo "error: $f not found (CLUSTER: private, public…)" >&2; exit 1; }
+    g() { sops decrypt --extract "[\"stringData\"][\"$1\"]" "$f"; }
+    base="$(g VOLSYNC_REPOSITORY_BASE)"
+    export RESTIC_PASSWORD="$(g VOLSYNC_RESTIC_PASSWORD)" RESTIC_FROM_PASSWORD="$(g VOLSYNC_RESTIC_PASSWORD)"
+    export AWS_ACCESS_KEY_ID="$(g VOLSYNC_S3_ACCESS_KEY_ID)" AWS_SECRET_ACCESS_KEY="$(g VOLSYNC_S3_SECRET_ACCESS_KEY)"
+    export AWS_DEFAULT_REGION="$(g VOLSYNC_S3_REGION)"
+    if restic -r "$base/{{DST}}" cat config >/dev/null 2>&1; then
+      echo "error: $base/{{DST}} already exists" >&2; exit 1
+    fi
+    # Same chunker parameters: the copy is deduplicated like the source
+    restic -r "$base/{{DST}}" init --from-repo "$base/{{SRC}}" --copy-chunker-params
+    restic -r "$base/{{DST}}" copy --from-repo "$base/{{SRC}}"
+    restic -r "$base/{{DST}}" snapshots --compact
 
 # Restore the data of APP from a backup (ASOF: "latest" or a date, 2026-12-30T03:00:00Z): stops the app, restores, restarts it
 [group('k3s')]

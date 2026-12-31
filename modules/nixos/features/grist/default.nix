@@ -80,7 +80,7 @@ in
           serviceURL = exposedURL;
           # Replaced by the k3s app (Flux, k3s-priv-01), started empty (data
           # not copied): this recipe is kept until the k3s one is confirmed
-          migratedTo = "kubernetes/apps/private/grist";
+          migratedTo = "kubernetes/features/grist";
         };
       };
     }

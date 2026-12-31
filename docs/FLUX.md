@@ -50,11 +50,16 @@ kubernetes/
 │       ├── sops-canary.sops.yaml
 │       ├── hetzner-token.sops.yaml # DNS-01 token (cert-manager)
 │       └── configs/                # needs the CRDs above: ClusterIssuers, wildcard certificate
+├── components/
+│   └── volsync/                    # backup and restore of the data of a feature (options.yaml)
+├── features/                       # one folder per application, like a NixOS feature
+│   ├── it-tools/                   # namespace, HelmRelease, options.yaml
+│   └── grist/                      # + Middleware, components: volsync
 └── apps/
-    ├── base/
-    │   └── it-tools/               # one folder per application: namespace, HelmRelease
     └── private/
-        └── kustomization.yaml      # the applications enabled on the private cluster
+        ├── kustomization.yaml      # the instances enabled on the private cluster (<instance>/ks.yaml)
+        ├── it-tools-01/            # an instance: ks.yaml (Flux Kustomization, options) + kustomization.yaml
+        └── grist-01/               #   + secret.sops.yaml (its own secrets)
 ```
 
 | Level                     | Flux object                       | Applied                                           | Contains                                                                              |
@@ -64,9 +69,13 @@ kubernetes/
 | `infra/<cluster>/configs` | Kustomization `infra-configs`     | once `infra` is Ready (`dependsOn`, `wait: true`) | objects using the CRDs of the controllers: ClusterIssuers, certificates               |
 | `apps/<cluster>`          | Kustomization `apps`              | once `infra-configs` is Ready                     | the applications                                                                      |
 
-`base/` holds the definitions, `<cluster>/` decides what a cluster runs (and
-patches it: domain, size…). A future public cluster gets `clusters/public`,
-`infra/public`, `apps/public`, reusing the same `base/`.
+`infra/base/` and `features/` hold the definitions, `<cluster>/` decides what a
+cluster runs. An application is a **feature** (`features/<app>/`, written once,
+its options in `options.yaml`), and a cluster runs **instances** of it
+(`apps/<cluster>/<app>-<NN>/`), each with its own namespace, volume, backup
+repository and domain: the same pattern as `modules/nixos/features/<app>` and
+`homelab.features.<app> = { … }`. A future public cluster gets
+`clusters/public`, `infra/public`, `apps/public`, reusing the same features.
 
 Why two infra levels: a `ClusterIssuer` cannot be applied before cert-manager
 has installed its CRDs, and Flux validates a whole Kustomization before applying
@@ -94,7 +103,7 @@ Shortcuts (cluster `k3s-priv-01` by default, last argument):
 | Command | Does |
 |---|---|
 | `just flux-status` | live view of the Kustomizations and HelmReleases (`watch`) |
-| `just flux-reconcile [ks]` | fetch `main` and apply now (`flux-system` by default, or a layer/app: `apps`, `volsync-pilot`) |
+| `just flux-reconcile [ks]` | fetch `main` and apply now (`flux-system` by default, or a layer/instance: `apps`, `grist-01`) |
 | `just flux-suspend <ks>` | stop Flux applying a Kustomization (manual change, test) |
 | `just flux-resume <ks>` | apply it again |
 
@@ -116,40 +125,53 @@ To apply a merge immediately:
 ```bash
 just flux-reconcile                                       # fetch main, then apply the root
 flux reconcile kustomization apps                         # then a given layer
-flux reconcile helmrelease it-tools -n it-tools           # or a given application
+flux reconcile helmrelease it-tools -n it-tools-01        # or a given instance
 ```
 
 ## Adding an application
 
-Example: `it-tools`
-([kubernetes/apps/base/it-tools](../kubernetes/apps/base/it-tools/helmrelease.yaml)).
+An application is written once as a **feature**, then instantiated per
+cluster. Examples: `it-tools` (stateless,
+[kubernetes/features/it-tools](../kubernetes/features/it-tools/helmrelease.yaml))
+and `grist` (data backed up, [kubernetes/features/grist](../kubernetes/features/grist)).
+
+| | Folder | Holds |
+|---|---|---|
+| Feature | `kubernetes/features/<app>/` | `namespace.yaml`, `helmrelease.yaml` (named `<app>`), `kustomization.yaml`, `options.yaml` |
+| Instance | `kubernetes/apps/<cluster>/<app>-<NN>/` | `ks.yaml` (Flux Kustomization: the options), `kustomization.yaml` (the feature + its secrets), `secret.sops.yaml` if needed |
+
+The instance name `<app>-<NN>` (`grist-01`, `grist-02`…) is the namespace, the
+Flux Kustomization, `APP`, the volume and the backup repository
+(`backup-<cluster>/<app>-<NN>`); the domain is an option (`APP_HOST`). Two
+instances of the same application never share anything.
 
 1. **Choose the chart**: the official chart when there is one (with its
    `HelmRepository` or `OCIRepository` in `infra/base/sources/`), otherwise the
    generic bjw-s `app-template` (already in `infra/base/sources/`). Pin the
    image tag (never `latest`): Renovate will update it.
 
-2. **Create `kubernetes/apps/base/<app>/`**:
+2. **Write the feature `kubernetes/features/<app>/`**, with `${APP}` and the
+   options instead of fixed values (Flux substitutes them, `${VAR:=default}`
+   for a default):
 
    ```yaml
    # namespace.yaml
    apiVersion: v1
    kind: Namespace
    metadata:
-     name: <app>
+     name: ${APP}
      labels:
        # restricted when the image runs as non-root without capabilities,
-       # otherwise remove the label (the cluster default is baseline)
+       # otherwise baseline (the cluster default)
        pod-security.kubernetes.io/enforce: restricted
    ```
 
    ```yaml
-   # helmrelease.yaml (app-template)
+   # helmrelease.yaml (app-template): no namespace, the instance sets it
    apiVersion: helm.toolkit.fluxcd.io/v2
    kind: HelmRelease
    metadata:
      name: <app>
-     namespace: <app>
      annotations: # shown in docs/all-features.md (features/flux.md)
        homelab/description: <one line>
        homelab/category: <category of all-features.md>
@@ -192,7 +214,7 @@ Example: `it-tools`
          app:
            className: traefik
            hosts:
-             - host: <app>.ma-cabane.net
+             - host: ${APP_HOST}
                paths:
                  - path: /
                    service: { identifier: app, port: http }
@@ -205,32 +227,73 @@ Example: `it-tools`
    resources:
      - namespace.yaml
      - helmrelease.yaml
+   # components: [../../components/volsync]   # data to back up (docs/K3S-BACKUP.md)
+   ```
+
+   ```yaml
+   # options.yaml: every ${VAR} of the feature (those of its components are in
+   # their own options.yaml), like mkOption
+   APP:      { required: true, description: "Instance name <app>-<NN>" }
+   APP_HOST: { required: true, description: "Domain of the instance" }
    ```
 
    The uid and the port of an image: `podman inspect <image>` (`User`,
    `ExposedPorts`), or the documentation of the image.
 
-3. **Enable it on the cluster**: add `../base/<app>` to the `resources` of
-   `kubernetes/apps/private/kustomization.yaml`.
+3. **Create the instance `kubernetes/apps/private/<app>-01/`** and list it in
+   `kubernetes/apps/private/kustomization.yaml` (`- <app>-01/ks.yaml`):
+
+   ```yaml
+   # kustomization.yaml
+   apiVersion: kustomize.config.k8s.io/v1beta1
+   kind: Kustomization
+   resources:
+     - ../../../features/<app>
+     # - secret.sops.yaml   # its own secrets (« Adding a secret »)
+   ```
+
+   ```yaml
+   # ks.yaml: the options of the instance
+   apiVersion: kustomize.toolkit.fluxcd.io/v1
+   kind: Kustomization
+   metadata:
+     name: <app>-01
+     namespace: flux-system
+   spec:
+     path: ./kubernetes/apps/private/<app>-01
+     targetNamespace: <app>-01
+     interval: 10m
+     retryInterval: 1m
+     prune: true
+     wait: true
+     sourceRef: { kind: GitRepository, name: flux-system }
+     # decryption: { provider: sops, secretRef: { name: sops-age } }   # with a secret
+     postBuild:
+       substitute:
+         APP: <app>-01
+         APP_HOST: <app>.ma-cabane.net
+       # substituteFrom: [{ kind: Secret, name: volsync-restic }]       # with volsync
+   ```
 
 4. **Check before committing**:
 
    ```bash
-   kubectl kustomize kubernetes/apps/private >/dev/null        # the tree builds
+   just k8s-check                                               # names, options of every instance (also pre-commit)
+   kubectl kustomize kubernetes/apps/private/<app>-01 >/dev/null  # the tree builds
    just k8s-scan <app>                                          # trivy: manifests and images
    just k8s-kubescape <app>                                     # kubescape: NSA, MITRE, CIS posture
    # render the chart with the values of the HelmRelease
    python3 -c 'import sys,yaml; print(yaml.safe_dump(yaml.safe_load(open(sys.argv[1]))["spec"]["values"]))' \
-     kubernetes/apps/base/<app>/helmrelease.yaml > /tmp/values.yaml
-   helm template <app> oci://ghcr.io/bjw-s-labs/helm/app-template --version <version> -n <app> -f /tmp/values.yaml
+     kubernetes/features/<app>/helmrelease.yaml > /tmp/values.yaml
+   helm template <app> oci://ghcr.io/bjw-s-labs/helm/app-template --version <version> -n <app>-01 -f /tmp/values.yaml
    ```
 
 5. **Branch, PR, merge**, then
    `flux reconcile kustomization flux-system --with-source` and:
 
    ```bash
-   flux get helmreleases -n <app>
-   kubectl -n <app> get pods,ingress
+   flux get helmreleases -n <app>-01
+   kubectl -n <app>-01 get pods,ingress
    curl -s -H 'Host: <app>.ma-cabane.net' http://<node IP> | head
    ```
 
@@ -262,13 +325,13 @@ An app that ran as a NixOS feature (podman, `modules/nixos/features/<app>`)
 moves to the cluster while its NixOS recipe is kept for now (fallback,
 rollback). Example: it-tools, still enabled on constellation, unpublished.
 
-1. Name the HelmRelease like the feature (`it-tools`), with its `homelab/*`
+1. Name the HelmRelease like the NixOS feature (`it-tools`), with its `homelab/*`
    annotations: the docs show it under this name.
 2. In the NixOS module, mark the recipe as replaced:
 
    ```nix
    # modules/nixos/features/<app>/default.nix, appInfos
-   migratedTo = "kubernetes/apps/base/<app>";
+   migratedTo = "kubernetes/features/<app>";
    ```
 
 3. Publish the name from the cluster and remove it from the old host in the
@@ -365,25 +428,26 @@ Secrets are SOPS files encrypted in Git, decrypted in the cluster by Flux. Only
 reviews.
 
 ```bash
-# 1. write the Secret in clear, in the folder of the cluster (never in base/)
-cat > kubernetes/apps/private/<app>-secret.sops.yaml <<'EOF'
+# In the folder of the instance (never in features/: shared by every
+# instance). Read from stdin, encrypted on the fly: never in clear on disk.
+f=kubernetes/apps/private/<app>-NN/secret.sops.yaml
+{
+cat <<EOF
 apiVersion: v1
 kind: Secret
 metadata:
-  name: <app>-secret
-  namespace: <app>
+  name: <app>-secret            # no namespace: the instance sets it
 stringData:
-  PASSWORD: <value>
+  PASSWORD: $(openssl rand -hex 32)
 EOF
-# 2. encrypt it in place (admin key + Flux key of the cluster)
-sops --encrypt --in-place kubernetes/apps/private/<app>-secret.sops.yaml
-# 3. add it to the resources of kubernetes/apps/private/kustomization.yaml, commit
+} | sops encrypt --filename-override "$f" > "$f"
+# then: - secret.sops.yaml in the resources of its kustomization.yaml, and
+# decryption (sops-age) in its ks.yaml
 ```
 
-- Edit later: `sops kubernetes/apps/private/<app>-secret.sops.yaml` (decrypted
-  in `$EDITOR`, re-encrypted on save).
-- Never commit the clear file: run `sops --encrypt` before `git add`, and check
-  that the values are `ENC[…]`.
+- Edit later: `sops kubernetes/apps/private/<app>-NN/secret.sops.yaml`
+  (decrypted in `$EDITOR`, re-encrypted on save).
+- Check that the values are `ENC[…]` before `git add`.
 - **Every secret that data depend on** (database password, encryption key) is
   defined here, never generated by a chart: otherwise a rebuilt cluster cannot
   read its restored data ([K3S-BACKUP.md](./K3S-BACKUP.md)). In the Helm values,

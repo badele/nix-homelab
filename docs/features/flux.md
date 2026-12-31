@@ -57,7 +57,7 @@ the platform `k8s`. Their information comes from annotations of their
 `HelmRelease`. Their version is the first image tag found in `spec.values`
 (generic charts like bjw-s `app-template`), otherwise the chart version: in both
 cases the value Renovate updates. Example:
-[kubernetes/apps/base/it-tools](../../kubernetes/apps/base/it-tools/helmrelease.yaml).
+[kubernetes/features/it-tools](../../kubernetes/features/it-tools/helmrelease.yaml).
 
 ```yaml
 apiVersion: helm.toolkit.fluxcd.io/v2

@@ -1,7 +1,7 @@
-# Applications of the private cluster
+# Applications of the private cluster: one instance per folder <app>-<NN>, of
+# a feature of kubernetes/features/ (docs/FLUX.md, « Adding an application »)
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
-  - ../base/it-tools
-  - volsync-pilot/ks.yaml
-  - grist/ks.yaml
+  - it-tools-01/ks.yaml
+  - grist-01/ks.yaml

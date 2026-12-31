@@ -1,0 +1,8 @@
+# Options of an instance of grist (ks.yaml, postBuild.substitute), checked by
+# just k8s-check. Those of the component volsync (kubernetes/components/
+# volsync/options.yaml) are options of grist too.
+APP_HOST:
+  required: true
+  description: Domain of the instance (Ingress, APP_HOME_URL), e.g. grist.ma-cabane.net
+# The secret.sops.yaml of the instance (Secret grist-secret) holds
+# GRIST_SESSION_SECRET and GRIST_DEFAULT_EMAIL: not options, never in clear.

@@ -2,18 +2,9 @@
 # declares it, VolSync backs it up (restic → Garage) on a schedule, and its PVC
 # is restored from the last backup when it is created (rebuilt cluster).
 #
-# Used by the app's kustomization.yaml (components: [<path>/components/volsync])
-# and filled by the postBuild of its Flux Kustomization (ks.yaml):
-#
-#   APP                  required: namespace, PVC name, repository <base>/<APP>
-#   VOLSYNC_CAPACITY     PVC size (default 1Gi)
-#   VOLSYNC_SCHEDULE     cron, UTC (default "0 3 * * *": 4 am in Paris)
-#   VOLSYNC_UID/GID      owner of the app's files (default 1000), the mover
-#                        runs as this user (non-root)
-#
-# From the Secret flux-system/volsync-restic (substituteFrom, one per cluster):
-# VOLSYNC_REPOSITORY_BASE, VOLSYNC_RESTIC_PASSWORD, VOLSYNC_S3_ACCESS_KEY_ID,
-# VOLSYNC_S3_SECRET_ACCESS_KEY, VOLSYNC_S3_REGION.
+# Used by a feature (kubernetes/features/<app>: components: [../../components/
+# volsync]), filled by the postBuild of each instance (ks.yaml). Its options,
+# with their defaults: ./options.yaml (checked by just k8s-check).
 #
 # Manual backup, list, restore: just k3s-backup-* (docs/K3S-BACKUP.md).
 apiVersion: kustomize.config.k8s.io/v1alpha1
