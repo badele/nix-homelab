@@ -41,7 +41,7 @@ spec:
           init-dirs:
             image: &image
               repository: ghcr.io/kyonew/dvinyl
-              tag: 4.0.1
+              tag: 4.1.0
             command:
               - sh
               - -c
